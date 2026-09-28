@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Guardian Agent Dashboard</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 20px; }
+        h1 { color: #38bdf8; text-align: center; margin-bottom: 25px; }
+        
+        .stats { display: flex; justify-content: center; gap: 20px; margin-bottom: 25px; flex-wrap: wrap; }
+        .stat-box { background: #1e293b; padding: 15px 30px; border-radius: 8px; text-align: center; border: 1px solid #334155; min-width: 150px; }
+        .stat-box h3 { margin: 0; color: #94a3b8; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
+        .stat-box p { margin: 8px 0 0 0; font-size: 28px; font-weight: bold; color: #38bdf8; }
+        
+        .agent-card { background: #1e293b; border-radius: 10px; margin-bottom: 15px; overflow: hidden; border-left: 4px solid #fbbf24; }
+        .agent-header { padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; }
+        .agent-title { font-size: 18px; font-weight: bold; color: #fbbf24; }
+        .agent-url { color: #64748b; font-size: 12px; margin-top: 3px; word-break: break-all; }
+        .status-badge { padding: 4px 10px; border-radius: 12px; background: #22c55e; color: #064e3b; font-size: 11px; font-weight: bold; }
+        
+        .subagents-container { background: #0f172a; margin: 0 15px 15px 30px; border-radius: 8px; border-left: 3px dashed #38bdf8; padding: 8px 0; }
+        .subagent-item { padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e293b; }
+        .subagent-item:last-child { border-bottom: none; }
+        .subagent-name { color: #38bdf8; font-weight: 600; font-size: 14px; }
+        .subagent-name::before { content: "└── 🔧 "; color: #64748b; }
+        .subagent-meta { color: #64748b; font-size: 11px; margin-top: 3px; padding-left: 22px; }
+        .subagent-role { background: #334155; color: #94a3b8; padding: 3px 10px; border-radius: 4px; font-size: 10px; text-transform: uppercase; font-weight: bold; }
+        .event-badge { background: #1e40af; color: #93c5fd; padding: 2px 8px; border-radius: 10px; font-size: 10px; margin-left: 8px; }
+        
+        .no-subagents { color: #475569; font-size: 12px; padding: 12px 22px; font-style: italic; }
+        .empty-state { text-align: center; padding: 60px 20px; color: #475569; font-size: 14px; }
+        .pulse { animation: pulse 2s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    </style>
+</head>
+<body>
+    <h1>🛡️ Guardian Agent Dashboard</h1>
+    
+    <div class="stats">
+        <div class="stat-box"><h3>Main Agents</h3><p id="agent-count">0</p></div>
+        <div class="stat-box"><h3>Sub-Agents</h3><p id="subagent-count">0</p></div>
+        <div class="stat-box"><h3>Alerts</h3><p id="alert-count">0</p></div>
+    </div>
+
+    <div id="agents-container">
+        <div class="empty-state pulse">Loading agents...</div>
+    </div>
+
+    <script>
+        async function fetchData() {
+            try {
+                const agentsRes = await fetch('http://localhost:5001/api/agents');
+                const agents = await agentsRes.json();
+
+                const statsRes = await fetch('http://localhost:5001/api/stats');
+                const stats = await statsRes.json();
+
+                document.getElementById('agent-count').innerText = stats.agents || 0;
+                document.getElementById('subagent-count').innerText = stats.subagents || 0;
+                document.getElementById('alert-count').innerText = stats.pending_alerts || 0;
+
+                const container = document.getElementById('agents-container');
+                
+                if (!agents || agents.length === 0) {
+                    container.innerHTML = '<div class="empty-state">No agents detected yet. Open DeepSeek, Claude, or Gemini in Chrome.</div>';
+                    return;
+                }
+
+                container.innerHTML = '';
+
+                agents.forEach(agent => {
+                    const subs = agent.subagents || [];
+                    
+                    let subsHtml = '';
+                    if (subs.length === 0) {
+                        subsHtml = '<div class="no-subagents">No sub-agents yet — ask the AI to "search" or "run code"</div>';
+                    } else {
+                        subsHtml = subs.map(sub => `
+                            <div class="subagent-item">
+                                <div>
+                                    <div class="subagent-name">
+                                        ${sub.name}
+                                        <span class="event-badge">${sub.event_count || 1}x</span>
+                                    </div>
+                                    <div class="subagent-meta">
+                                        ${sub.last_action || 'no action'} 
+                                        ${sub.last_target ? '→ ' + sub.last_target : ''}
+                                    </div>
+                                </div>
+                                <span class="subagent-role">${sub.role || 'unknown'}</span>
+                            </div>
+                        `).join('');
+                    }
+                    
+                    const card = document.createElement('div');
+                    card.className = 'agent-card';
+                    card.innerHTML = `
+                        <div class="agent-header">
+                            <div>
+                                <div class="agent-title">🖥️ ${agent.name}</div>
+                                <div class="agent-url">${agent.url || 'No URL'}</div>
+                            </div>
+                            <div><span class="status-badge">${agent.status}</span></div>
+                        </div>
+                        <div class="subagents-container">${subsHtml}</div>
+                    `;
+                    container.appendChild(card);
+                });
+
+            } catch (error) {
+                console.error("Fetch error:", error);
+                document.getElementById('agents-container').innerHTML = 
+                    '<div class="empty-state">⚠️ Could not reach server. Is it running on port 5001?</div>';
+            }
+        }
+
+        fetchData();
+        setInterval(fetchData, 3000);
+    </script>
+</body>
+</html>

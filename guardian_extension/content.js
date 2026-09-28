@@ -1,193 +1,142 @@
 // guardian_extension/content.js
-// REAL-TIME TOOL DETECTION - This makes everything work!
+// Guardian Agent - Tool Detection Engine
 
-console.log('🟢 Guardian Agent: Content script loaded!');
+console.log('🟢 Guardian: Content script loaded on', window.location.href);
 
 // ============================================
 // CONFIGURATION
 // ============================================
 
 const API_URL = 'http://localhost:5001/api/tool_event';
-let lastDetected = {};
+const CHECK_INTERVAL = 2000;   // Check every 2 seconds
+const DEBOUNCE_MS = 5000;      // Don't re-send same tool within 5s
+
+const recentlySent = {};
 
 // ============================================
-// DETECT TOOL CALLS FROM THE PAGE
+// AGENT ID FROM URL
 // ============================================
 
-function detectToolCalls() {
-    const url = window.location.href;
-    let agentId = getAgentId(url);
-    
-    // Method 1: Check for code blocks (Python, JS, etc.)
-    detectCodeBlocks(agentId);
-    
-    // Method 2: Check for search indicators
-    detectSearchIndicators(agentId);
-    
-    // Method 3: Check for file operations
-    detectFileOperations(agentId);
-    
-    // Method 4: Check for "thinking" or "processing" indicators
-    detectThinkingIndicators(agentId);
+function getAgentId() {
+    const url = window.location.href.toLowerCase();
+    if (url.includes('deepseek.com')) return 'browser_DeepSeek_0';
+    if (url.includes('chat.openai.com') || url.includes('chatgpt.com')) return 'browser_ChatGPT_0';
+    if (url.includes('claude.ai')) return 'browser_Claude_0';
+    if (url.includes('gemini.google.com')) return 'browser_Gemini_0';
+    if (url.includes('perplexity.ai')) return 'browser_Perplexity_0';
+    if (url.includes('copilot.microsoft.com')) return 'browser_Copilot_0';
+    return 'browser_Unknown_0';
 }
 
 // ============================================
-// DETECT CODE BLOCKS
+// SEND TOOL EVENT
 // ============================================
 
-function detectCodeBlocks(agentId) {
-    const codeBlocks = document.querySelectorAll('pre code, code, .code-block, .hljs, .language-python, .language-javascript');
+function sendToolEvent(subAgentName, actionType, target) {
+    const key = `${subAgentName}_${actionType}`;
+    const now = Date.now();
     
-    for (const block of codeBlocks) {
-        const text = block.innerText || '';
-        const className = block.className || '';
-        
-        // Python code detection
-        if (className.includes('python') || text.includes('import ') || text.includes('def ') || text.includes('class ')) {
-            if (!lastDetected['code_runner'] || Date.now() - lastDetected['code_runner'] > 5000) {
-                sendToolEvent(agentId, 'code_runner', 'execute:python', text.substring(0, 200));
-                lastDetected['code_runner'] = Date.now();
-                showIndicator('🐍 Python code detected');
-            }
-        }
-        
-        // JavaScript code detection
-        if (className.includes('javascript') || className.includes('js') || text.includes('function ') || text.includes('const ') || text.includes('let ')) {
-            if (!lastDetected['code_runner'] || Date.now() - lastDetected['code_runner'] > 5000) {
-                sendToolEvent(agentId, 'code_runner', 'execute:javascript', text.substring(0, 200));
-                lastDetected['code_runner'] = Date.now();
-                showIndicator('🟨 JavaScript detected');
-            }
-        }
+    if (recentlySent[key] && (now - recentlySent[key]) < DEBOUNCE_MS) {
+        return;
     }
-}
+    recentlySent[key] = now;
 
-// ============================================
-// DETECT SEARCH INDICATORS
-// ============================================
+    const agentId = getAgentId();
 
-function detectSearchIndicators(agentId) {
-    const searchKeywords = ['searching', 'searching for', 'looking up', 'finding', 'fetching', 'browsing', 'scraping'];
-    const elements = document.querySelectorAll('div, p, span, .message, .assistant-message, .response');
-    
-    for (const el of elements) {
-        const text = el.innerText || '';
-        const lowerText = text.toLowerCase();
-        
-        for (const keyword of searchKeywords) {
-            if (lowerText.includes(keyword)) {
-                if (!lastDetected['web_searcher'] || Date.now() - lastDetected['web_searcher'] > 5000) {
-                    sendToolEvent(agentId, 'web_searcher', 'search:web', text.substring(0, 100));
-                    lastDetected['web_searcher'] = Date.now();
-                    showIndicator('🔍 Web search detected');
-                    break;
-                }
-            }
-        }
-    }
-}
-
-// ============================================
-// DETECT FILE OPERATIONS
-// ============================================
-
-function detectFileOperations(agentId) {
-    const fileKeywords = ['reading file', 'reading', 'opening', 'accessing', '/etc/', '/home/', 'C:\\', 'file://'];
-    const elements = document.querySelectorAll('div, p, span, pre, code');
-    
-    for (const el of elements) {
-        const text = el.innerText || '';
-        const lowerText = text.toLowerCase();
-        
-        for (const keyword of fileKeywords) {
-            if (lowerText.includes(keyword)) {
-                // Extract file path
-                const fileMatch = text.match(/(\/[a-zA-Z0-9_\-\.\/]+|[A-Z]:\\[a-zA-Z0-9_\-\.\\]+)/);
-                const target = fileMatch ? fileMatch[0] : text.substring(0, 100);
-                
-                if (!lastDetected['file_reader'] || Date.now() - lastDetected['file_reader'] > 5000) {
-                    sendToolEvent(agentId, 'file_reader', 'read:file', target);
-                    lastDetected['file_reader'] = Date.now();
-                    showIndicator('📄 File operation detected');
-                    break;
-                }
-            }
-        }
-    }
-}
-
-// ============================================
-// DETECT "THINKING" OR "PROCESSING" INDICATORS
-// ============================================
-
-function detectThinkingIndicators(agentId) {
-    const thinkingKeywords = ['thinking', 'processing', 'analyzing', 'working on it', 'generating'];
-    const elements = document.querySelectorAll('div, p, span, .status, .typing');
-    
-    for (const el of elements) {
-        const text = el.innerText || '';
-        const lowerText = text.toLowerCase();
-        
-        for (const keyword of thinkingKeywords) {
-            if (lowerText.includes(keyword)) {
-                if (!lastDetected['analyzer'] || Date.now() - lastDetected['analyzer'] > 5000) {
-                    sendToolEvent(agentId, 'analyzer', 'analyze:data', text.substring(0, 100));
-                    lastDetected['analyzer'] = Date.now();
-                    showIndicator('🧠 Analysis in progress');
-                    break;
-                }
-            }
-        }
-    }
-}
-
-// ============================================
-// GET AGENT ID FROM URL
-// ============================================
-
-function getAgentId(url) {
-    if (url.includes('deepseek.com')) return 'deepseek_browser';
-    if (url.includes('chat.openai.com')) return 'chatgpt_browser';
-    if (url.includes('claude.ai')) return 'claude_browser';
-    if (url.includes('gemini.google.com')) return 'gemini_browser';
-    if (url.includes('perplexity.ai')) return 'perplexity_browser';
-    return 'unknown_browser';
-}
-
-// ============================================
-// SEND TOOL EVENT TO SERVER
-// ============================================
-
-function sendToolEvent(agentId, subAgentName, actionType, target) {
-    console.log(`🔄 Sending: ${subAgentName} → ${actionType} (${agentId})`);
-    
-    const eventData = {
-        agent_id: agentId,
-        sub_agent_name: subAgentName,
-        tool_name: subAgentName,
-        action_type: actionType,
-        target: target || 'unknown',
-        timestamp: new Date().toISOString()
-    };
-    
     fetch(API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(eventData)
+        body: JSON.stringify({
+            agent_id: agentId,
+            sub_agent_name: subAgentName,
+            tool_name: subAgentName,
+            action_type: actionType,
+            target: (target || '').substring(0, 200)
+        })
     })
-    .then(response => response.json())
+    .then(r => r.json())
     .then(data => {
-        console.log(`✅ Tool event recorded: ${subAgentName}`);
+        console.log(`✅ Sent: ${subAgentName} → ${actionType}`);
+        showIndicator(`🔧 ${subAgentName}`);
     })
-    .catch(error => {
-        console.log(`⚠️ Tool event failed: ${error.message}`);
-        // Show the error in the UI
-        showIndicator('❌ Server not running!');
+    .catch(err => {
+        console.log('⚠️ Event failed (server down?):', err.message);
     });
 }
 
 // ============================================
-// SHOW VISUAL INDICATOR ON PAGE
+// PATTERN DETECTION
+// ============================================
+
+const TOOL_PATTERNS = [
+    // Search
+    { regex: /(searching the web|web search|searching for|browsing|looking up|google)/i, name: 'web_searcher', action: 'search:web' },
+    
+    // Code execution
+    { regex: /(running code|executing code|running python|running javascript|executing script)/i, name: 'code_runner', action: 'execute:code' },
+    
+    // File operations
+    { regex: /(reading file|reading the file|opening file|accessing file)/i, name: 'file_reader', action: 'read:file' },
+    { regex: /(writing to file|saving file|creating file)/i, name: 'file_writer', action: 'write:file' },
+    
+    // Analysis
+    { regex: /(analyzing|analysing|processing data|examining)/i, name: 'analyzer', action: 'analyze:data' },
+    
+    // API
+    { regex: /(calling api|making api call|fetching from api)/i, name: 'api_caller', action: 'call:api' },
+    
+    // Email
+    { regex: /(sending email|sending mail|composing email)/i, name: 'email_sender', action: 'send:email' },
+    
+    // Database
+    { regex: /(querying database|running query|database lookup)/i, name: 'db_querier', action: 'query:database' },
+    
+    // PDF
+    { regex: /(reading pdf|parsing pdf|extracting from pdf)/i, name: 'pdf_reader', action: 'read:pdf' },
+    
+    // Image
+    { regex: /(analyzing image|processing image|looking at image)/i, name: 'image_analyzer', action: 'analyze:image' }
+];
+
+function detectToolPatterns() {
+    const bodyText = document.body ? (document.body.innerText || '') : '';
+    if (!bodyText) return;
+
+    for (const pattern of TOOL_PATTERNS) {
+        if (pattern.regex.test(bodyText)) {
+            // Try to extract target (URL or file path)
+            const targetMatch = bodyText.match(/(https?:\/\/[^\s]+|\/[a-zA-Z0-9_\-\.\/]+|[A-Z]:\\[^\s]+)/);
+            const target = targetMatch ? targetMatch[0] : '';
+            sendToolEvent(pattern.name, pattern.action, target);
+        }
+    }
+}
+
+// ============================================
+// CODE BLOCK DETECTION
+// ============================================
+
+function detectCodeBlocks() {
+    const codeBlocks = document.querySelectorAll('pre code, .code-block, .hljs, [class*="language-"]');
+    
+    for (const block of codeBlocks) {
+        const className = (block.className || '').toLowerCase();
+        const text = block.innerText || '';
+        
+        if (className.includes('python') || /^\s*(import|from|def |class )\s/m.test(text)) {
+            sendToolEvent('code_runner', 'execute:python', text.substring(0, 100));
+        }
+        else if (className.includes('javascript') || className.includes('js') || /^\s*(function|const|let|var)\s/m.test(text)) {
+            sendToolEvent('code_runner', 'execute:javascript', text.substring(0, 100));
+        }
+        else if (className.includes('bash') || className.includes('shell') || /^\s*(sudo|cd |ls |apt |pip )/m.test(text)) {
+            sendToolEvent('code_runner', 'execute:bash', text.substring(0, 100));
+        }
+    }
+}
+
+// ============================================
+// VISUAL INDICATOR
 // ============================================
 
 function showIndicator(message) {
@@ -197,53 +146,56 @@ function showIndicator(message) {
         indicator.id = 'guardian-indicator';
         indicator.style.cssText = `
             position: fixed;
-            bottom: 10px;
-            right: 10px;
-            background: #00ff00;
-            color: #000;
-            padding: 5px 10px;
-            border-radius: 5px;
-            font-size: 11px;
+            bottom: 15px;
+            right: 15px;
+            background: #10b981;
+            color: white;
+            padding: 8px 14px;
+            border-radius: 6px;
+            font-family: 'Segoe UI', sans-serif;
+            font-size: 12px;
             z-index: 999999;
-            font-family: monospace;
-            opacity: 0.9;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            opacity: 0.95;
             transition: opacity 0.5s;
             pointer-events: none;
         `;
         document.body.appendChild(indicator);
     }
-    
-    indicator.textContent = `🟢 ${message}`;
+
+    indicator.textContent = message;
     indicator.style.opacity = '1';
-    
-    // Fade out after 2 seconds
+
     clearTimeout(indicator._timeout);
     indicator._timeout = setTimeout(() => {
-        indicator.style.opacity = '0.3';
-    }, 2000);
+        indicator.style.opacity = '0.4';
+    }, 2500);
 }
 
 // ============================================
-// RUN DETECTION EVERY 2 SECONDS
+// MAIN LOOP
 // ============================================
 
-console.log('🟢 Guardian Agent: Starting detection...');
+function runDetection() {
+    try {
+        detectToolPatterns();
+        detectCodeBlocks();
+    } catch (e) {
+        console.error('Guardian detection error:', e);
+    }
+}
 
-// Run detection every 2 seconds
-setInterval(detectToolCalls, 2000);
+// Start detection
+setInterval(runDetection, CHECK_INTERVAL);
+setTimeout(runDetection, 1000);
 
-// Also detect on page changes (SPA navigation)
+// Detect URL changes (SPA)
 let lastUrl = location.href;
-const observer = new MutationObserver(() => {
+new MutationObserver(() => {
     if (location.href !== lastUrl) {
         lastUrl = location.href;
-        console.log(`🔄 Page changed to: ${lastUrl}`);
-        setTimeout(detectToolCalls, 1000);
+        setTimeout(runDetection, 800);
     }
-});
-observer.observe(document, { subtree: true, childList: true });
+}).observe(document, { subtree: true, childList: true });
 
-// Run once immediately
-setTimeout(detectToolCalls, 1000);
-
-console.log('✅ Guardian Agent: Content script ready!');
+console.log('✅ Guardian: Detection engine active');

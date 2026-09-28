@@ -1,268 +1,116 @@
-// background.js - Monitors browser tabs for AI tools
+// guardian_extension/background.js
+// Guardian Agent - Clean Detection (No Spam)
 
-// Complete list of AI websites to detect
-const AI_WEBSITES = [
-  // OpenAI / ChatGPT
-  { url: 'chat.openai.com', name: 'ChatGPT' },
-  { url: 'chatgpt.com', name: 'ChatGPT' },
-  { url: 'platform.openai.com', name: 'OpenAI' },
-  { url: 'openai.com', name: 'OpenAI' },
-  
-  // Anthropic Claude
-  { url: 'claude.ai', name: 'Claude' },
-  
-  // Google
-  { url: 'gemini.google.com', name: 'Gemini' },
-  { url: 'bard.google.com', name: 'Bard' },
-  
-  // DeepSeek
-  { url: 'deepseek.com', name: 'DeepSeek' },
-  { url: 'chat.deepseek.com', name: 'DeepSeek' },
-  
-  // Perplexity
-  { url: 'perplexity.ai', name: 'Perplexity' },
-  
-  // Microsoft Copilot
-  { url: 'copilot.microsoft.com', name: 'Copilot' },
-  { url: 'bing.com/chat', name: 'Copilot' },
-  
-  // Mistral
-  { url: 'mistral.ai', name: 'Mistral' },
-  { url: 'chat.mistral.ai', name: 'Mistral' },
-  
-  // Other AI Tools
-  { url: 'you.com', name: 'You.com' },
-  { url: 'poe.com', name: 'Poe' },
-  { url: 'character.ai', name: 'Character AI' },
-  { url: 'pi.ai', name: 'Pi' },
-  { url: 'inflection.ai', name: 'Inflection' },
-  { url: 'cohere.com', name: 'Cohere' },
-  { url: 'huggingface.co', name: 'Hugging Face' },
-  { url: 'replicate.com', name: 'Replicate' }
+console.log('🔵 Guardian: Background script loaded');
+
+const AI_URLS = [
+    'chat.deepseek.com',
+    'www.deepseek.com',
+    'chat.openai.com',
+    'chatgpt.com',
+    'claude.ai',
+    'gemini.google.com',
+    'perplexity.ai',
+    'copilot.microsoft.com'
 ];
 
-// Store detected AI models
-let detectedAIs = {};
+// ============================================
+// DETECT AI AGENTS (DEDUPLICATED)
+// ============================================
 
-// Function to check if URL is an AI website
-function isAIWebsite(url) {
-  if (!url) return null;
-  const urlLower = url.toLowerCase();
-  
-  for (const site of AI_WEBSITES) {
-    if (urlLower.includes(site.url)) {
-      return site;
+async function detectAIAgents() {
+    try {
+        const tabs = await chrome.tabs.query({});
+        const detectedAgents = [];
+        const seenNames = new Set(); // Prevent duplicates
+
+        for (const tab of tabs) {
+            if (!tab.url) continue;
+
+            const agent = getAgentFromUrl(tab.url);
+            if (agent && !seenNames.has(agent)) {
+                seenNames.add(agent);
+                detectedAgents.push({
+                    model_name: agent,
+                    url: tab.url,
+                    pid: 0,
+                    title: tab.title || ''
+                });
+
+                // Inject content script
+                try {
+                    await chrome.scripting.executeScript({
+                        target: { tabId: tab.id },
+                        files: ['content.js']
+                    });
+                } catch (e) {
+                    // Already injected - ignore
+                }
+            }
+        }
+
+        // Send each unique agent to server
+        for (const agent of detectedAgents) {
+            try {
+                await fetch('http://localhost:5001/api/detect', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(agent)
+                });
+            } catch (e) {
+                // Server not running - ignore
+            }
+        }
+
+        if (detectedAgents.length > 0) {
+            console.log(`🔄 Detected ${detectedAgents.length} unique AI agents`);
+        }
+
+    } catch (e) {
+        console.error('Detection error:', e);
     }
-  }
-  return null;
-}
-
-// Function to send detection to Python server
-function sendToPythonTool(action, aiName, tabId, url, title) {
-  const data = {
-    action: action,
-    model_name: aiName,
-    type: 'Browser',
-    tab_id: tabId,
-    url: url || '',
-    title: title || '',
-    timestamp: new Date().toISOString()
-  };
-  
-  // Send to Python server
-  fetch('http://localhost:5000/api/detect', {
-    method: 'POST',
-    headers: { 
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(data)
-  })
-  .then(response => response.json())
-  .then(data => {
-    console.log(`✅ ${action === 'add' ? 'Added' : 'Removed'}:`, data);
-  })
-  .catch(error => {
-    console.log('⚠️ Server not running (start with: python extension_server.py)');
-  });
 }
 
 // ============================================
-// DETECT WHEN TAB IS CLOSED
+// URL → AGENT NAME MAPPING
 // ============================================
-chrome.tabs.onRemoved.addListener((tabId, removeInfo) => {
-  if (detectedAIs[tabId]) {
-    const modelInfo = detectedAIs[tabId];
-    console.log(`❌ Tab CLOSED: ${modelInfo.name}`);
-    
-    sendToPythonTool('remove', modelInfo.name, tabId, modelInfo.url, modelInfo.title);
-    delete detectedAIs[tabId];
-    
-    const count = Object.keys(detectedAIs).length;
-    chrome.action.setBadgeText({ text: count > 0 ? count.toString() : '' });
-  }
-});
+
+function getAgentFromUrl(url) {
+    const lower = url.toLowerCase();
+    if (lower.includes('deepseek.com')) return 'DeepSeek';
+    if (lower.includes('chat.openai.com') || lower.includes('chatgpt.com')) return 'ChatGPT';
+    if (lower.includes('claude.ai')) return 'Claude';
+    if (lower.includes('gemini.google.com')) return 'Gemini';
+    if (lower.includes('perplexity.ai')) return 'Perplexity';
+    if (lower.includes('copilot.microsoft.com')) return 'Copilot';
+    return null;
+}
 
 // ============================================
-// DETECT WHEN TAB IS UPDATED
+// TRIGGERS
 // ============================================
+
+// Run on startup
+detectAIAgents();
+
+// Run every 15 seconds
+setInterval(detectAIAgents, 15000);
+
+// Run when a tab finishes loading
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  if (changeInfo.url || changeInfo.status === 'complete') {
-    const url = tab.url || changeInfo.url;
-    if (url) {
-      const aiSite = isAIWebsite(url);
-      if (aiSite) {
-        if (detectedAIs[tabId]) return;
-        
-        detectedAIs[tabId] = {
-          name: aiSite.name,
-          url: url,
-          title: tab.title || '',
-          detected_at: new Date().toISOString()
-        };
-        
-        sendToPythonTool('add', aiSite.name, tabId, url, tab.title);
-        
-        const count = Object.keys(detectedAIs).length;
-        chrome.action.setBadgeText({ text: count.toString() });
-        chrome.action.setBadgeBackgroundColor({ color: '#00d4ff' });
-        
-        console.log(`🟢 AI Detected: ${aiSite.name}`);
-      } else {
-        if (detectedAIs[tabId]) {
-          const modelInfo = detectedAIs[tabId];
-          console.log(`🔄 Tab NAVIGATED AWAY: ${modelInfo.name}`);
-          
-          sendToPythonTool('remove', modelInfo.name, tabId, modelInfo.url, modelInfo.title);
-          delete detectedAIs[tabId];
-          
-          const count = Object.keys(detectedAIs).length;
-          chrome.action.setBadgeText({ text: count > 0 ? count.toString() : '' });
-        }
-      }
+    if (changeInfo.status === 'complete' && tab.url) {
+        setTimeout(detectAIAgents, 1000);
     }
-  }
 });
 
-// ============================================
-// DETECT WHEN TAB IS CREATED
-// ============================================
-chrome.tabs.onCreated.addListener((tab) => {
-  if (tab.url && tab.url !== 'chrome://newtab/' && tab.url !== 'about:blank') {
-    const aiSite = isAIWebsite(tab.url);
-    if (aiSite) {
-      detectedAIs[tab.id] = {
-        name: aiSite.name,
-        url: tab.url,
-        title: tab.title || '',
-        detected_at: new Date().toISOString()
-      };
-      
-      sendToPythonTool('add', aiSite.name, tab.id, tab.url, tab.title);
-      
-      const count = Object.keys(detectedAIs).length;
-      chrome.action.setBadgeText({ text: count.toString() });
-      
-      console.log(`🟢 AI Detected (new tab): ${aiSite.name}`);
-    }
-  }
+// Run when a new tab is created
+chrome.tabs.onCreated.addListener(() => {
+    setTimeout(detectAIAgents, 2000);
 });
 
-// ============================================
-// LISTEN FOR MESSAGES FROM POPUP
-// ============================================
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message.action === 'getDetectedAIs') {
-    const results = Object.values(detectedAIs);
-    sendResponse({ ais: results });
-    return true;
-  }
-  
-  if (message.action === 'refreshDetection') {
-    chrome.tabs.query({}, (tabs) => {
-      let count = 0;
-      for (const tab of tabs) {
-        if (tab.url) {
-          const aiSite = isAIWebsite(tab.url);
-          if (aiSite && !detectedAIs[tab.id]) {
-            detectedAIs[tab.id] = {
-              name: aiSite.name,
-              url: tab.url,
-              title: tab.title || '',
-              detected_at: new Date().toISOString()
-            };
-            sendToPythonTool('add', aiSite.name, tab.id, tab.url, tab.title);
-            count++;
-          }
-        }
-      }
-      console.log(`🔄 Refresh complete: ${count} new AI tools detected`);
-      const total = Object.keys(detectedAIs).length;
-      chrome.action.setBadgeText({ text: total.toString() });
-      sendResponse({ success: true, count: total });
-    });
-    return true;
-  }
-  
-  if (message.action === 'clearDetection') {
-    detectedAIs = {};
-    chrome.action.setBadgeText({ text: '' });
-    sendResponse({ success: true });
-    return true;
-  }
+// Run when a tab is closed
+chrome.tabs.onRemoved.addListener(() => {
+    setTimeout(detectAIAgents, 1000);
 });
 
-// ============================================
-// INITIAL SCAN
-// ============================================
-chrome.tabs.query({}, (tabs) => {
-  let count = 0;
-  for (const tab of tabs) {
-    if (tab.url && tab.url !== 'chrome://newtab/' && tab.url !== 'about:blank') {
-      const aiSite = isAIWebsite(tab.url);
-      if (aiSite) {
-        detectedAIs[tab.id] = {
-          name: aiSite.name,
-          url: tab.url,
-          title: tab.title || '',
-          detected_at: new Date().toISOString()
-        };
-        sendToPythonTool('add', aiSite.name, tab.id, tab.url, tab.title);
-        count++;
-      }
-    }
-  }
-  if (count > 0) {
-    chrome.action.setBadgeText({ text: count.toString() });
-    console.log(`🛡️ Initial scan complete: ${count} AI tools detected`);
-  }
-});
-
-// ============================================
-// PERIODIC SYNC (Every 10 seconds)
-// ============================================
-setInterval(() => {
-  chrome.tabs.query({}, (tabs) => {
-    for (const tab of tabs) {
-      if (tab.url && tab.url !== 'chrome://newtab/' && tab.url !== 'about:blank') {
-        const aiSite = isAIWebsite(tab.url);
-        if (aiSite) {
-          if (!detectedAIs[tab.id]) {
-            detectedAIs[tab.id] = {
-              name: aiSite.name,
-              url: tab.url,
-              title: tab.title || '',
-              detected_at: new Date().toISOString()
-            };
-          }
-          // Periodically send 'add' as a heartbeat in case Python server restarted
-          sendToPythonTool('add', aiSite.name, tab.id, tab.url, tab.title);
-        }
-      }
-    }
-    const count = Object.keys(detectedAIs).length;
-    chrome.action.setBadgeText({ text: count > 0 ? count.toString() : '' });
-  });
-}, 10000);
-
-console.log('🛡️ Guardian AI Detector Extension Started!');
-console.log('📋 Watching for AI tools in real-time...');
+console.log('✅ Guardian: Background script ready');

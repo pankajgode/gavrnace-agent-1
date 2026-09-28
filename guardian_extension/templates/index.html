@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Guardian Agent Dashboard</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #0f172a; color: #e2e8f0; margin: 0; padding: 20px; }
+        h1 { color: #38bdf8; text-align: center; }
+        .stats { display: flex; justify-content: center; gap: 20px; margin-bottom: 20px; }
+        .stat-box { background: #1e293b; padding: 15px 30px; border-radius: 8px; text-align: center; border: 1px solid #334155; }
+        .stat-box h3 { margin: 0; color: #94a3b8; font-size: 14px; }
+        .stat-box p { margin: 5px 0 0 0; font-size: 24px; font-weight: bold; color: #38bdf8; }
+        table { width: 100%; border-collapse: collapse; background: #1e293b; border-radius: 8px; overflow: hidden; }
+        th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid #334155; }
+        th { background-color: #0284c7; color: white; }
+        .agent-row { font-weight: bold; color: #fbbf24; }
+        .subagent-row { color: #94a3b8; font-size: 0.9em; }
+        .subagent-row td:first-child { padding-left: 40px; }
+        .status { padding: 4px 8px; border-radius: 4px; background: #22c55e; color: #064e3b; font-size: 12px; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h1>🛡️ Guardian Agent Dashboard</h1>
+    
+    <div class="stats">
+        <div class="stat-box"><h3>Active Agents</h3><p id="agent-count">0</p></div>
+        <div class="stat-box"><h3>Sub-Agents</h3><p id="subagent-count">0</p></div>
+        <div class="stat-box"><h3>Alerts</h3><p id="alert-count">0</p></div>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Agent / Sub-Agent</th>
+                <th>Type</th>
+                <th>URL / Role</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody id="dashboard-data">
+            <tr><td colspan="4" style="text-align:center;">Loading...</td></tr>
+        </tbody>
+    </table>
+
+    <script>
+        async function fetchData() {
+            try {
+                // Fetch agents
+                const agentsRes = await fetch('http://localhost:5001/api/agents');
+                const agents = await agentsRes.json();
+
+                // Fetch stats
+                const statsRes = await fetch('http://localhost:5001/api/stats');
+                const stats = await statsRes.json();
+
+                // Update stats
+                document.getElementById('agent-count').innerText = stats.agents || 0;
+                document.getElementById('subagent-count').innerText = stats.subagents || 0;
+                document.getElementById('alert-count').innerText = stats.pending_alerts || 0;
+
+                // Update table
+                const tbody = document.getElementById('dashboard-data');
+                tbody.innerHTML = '';
+
+                if (agents.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;">No agents detected yet.</td></tr>';
+                    return;
+                }
+
+                agents.forEach(agent => {
+                    // Main Agent Row
+                    const agentRow = document.createElement('tr');
+                    agentRow.className = 'agent-row';
+                    agentRow.innerHTML = `
+                        <td>🖥️ ${agent.name}</td>
+                        <td>${agent.type}</td>
+                        <td>${agent.url || '-'}</td>
+                        <td><span class="status">${agent.status}</span></td>
+                    `;
+                    tbody.appendChild(agentRow);
+
+                    // Sub-Agent Rows
+                    if (agent.subagents && agent.subagents.length > 0) {
+                        agent.subagents.forEach(sub => {
+                            const subRow = document.createElement('tr');
+                            subRow.className = 'subagent-row';
+                            subRow.innerHTML = `
+                                <td>└── 🔧 ${sub.name}</td>
+                                <td>sub-agent</td>
+                                <td>${sub.role}</td>
+                                <td><span class="status" style="background:#fbbf24;">${sub.status || 'WORKING'}</span></td>
+                            `;
+                            tbody.appendChild(subRow);
+                        });
+                    }
+                });
+
+            } catch (error) {
+                console.error("Error fetching data:", error);
+            }
+        }
+
+        // Fetch every 3 seconds
+        fetchData();
+        setInterval(fetchData, 3000);
+    </script>
+</body>
+</html>
