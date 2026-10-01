@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Guardian Agent Dashboard</title>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <style>
+    /* ── Reset & base ───────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:        #0d1117;
+      --surface:   #161b22;
+      --border:    #30363d;
+      --accent:    #58a6ff;
+      --green:     #3fb950;
+      --yellow:    #d29922;
+      --orange:    #e3832a;
+      --red:       #f85149;
+      --muted:     #8b949e;
+      --text:      #c9d1d9;
+      --sidebar-w: 200px;
+    }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 14px;
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ── Sidebar ────────────────────────────────────── */
+    #sidebar {
+      width: var(--sidebar-w);
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+    #sidebar .logo {
+      padding: 18px 16px 12px;
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--accent);
+      border-bottom: 1px solid var(--border);
+    }
+    #sidebar .logo span { font-size: 11px; color: var(--muted); display: block; font-weight: 400; margin-top: 2px; }
+    #sidebar nav a {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      color: var(--muted);
+      text-decoration: none;
+      transition: background 0.15s, color 0.15s;
+    }
+    #sidebar nav a:hover, #sidebar nav a.active {
+      background: rgba(88,166,255,0.1);
+      color: var(--accent);
+    }
+    #sidebar .status-dot {
+      margin-top: auto;
+      padding: 12px 16px;
+      font-size: 11px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+    }
+    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+    .dot.green { background: var(--green); }
+    .dot.red   { background: var(--red); }
+
+    /* ── Main ───────────────────────────────────────── */
+    #main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    #topbar {
+      padding: 12px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    #topbar h1 { font-size: 16px; font-weight: 600; }
+    #topbar .badge {
+      background: var(--red);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 10px;
+      display: none;
+    }
+    #content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+    }
+
+    /* ── Cards / tables ─────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .card h2 { font-size: 14px; color: var(--muted); margin-bottom: 12px; text-transform: uppercase; letter-spacing: .5px; }
+    table { width: 100%; border-collapse: collapse; }
+    th { text-align: left; padding: 6px 10px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--border); }
+    td { padding: 8px 10px; border-bottom: 1px solid rgba(48,54,61,0.5); font-size: 13px; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+
+    /* ── Severity badges ────────────────────────────── */
+    .sev { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+    .sev.critical { background: rgba(248,81,73,0.15); color: var(--red); }
+    .sev.high     { background: rgba(227,131,42,0.15); color: var(--orange); }
+    .sev.medium   { background: rgba(210,153,34,0.15); color: var(--yellow); }
+    .sev.low      { background: rgba(63,185,80,0.15);  color: var(--green); }
+
+    /* ── Status badges ──────────────────────────────── */
+    .status-badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; }
+    .status-badge.NEW            { background: rgba(248,81,73,0.15);  color: var(--red); }
+    .status-badge.ACKNOWLEDGED   { background: rgba(88,166,255,0.15); color: var(--accent); }
+    .status-badge.RESOLVED       { background: rgba(63,185,80,0.15);  color: var(--green); }
+    .status-badge.FALSE_POSITIVE { background: rgba(139,148,158,0.15); color: var(--muted); }
+
+    /* ── Action buttons ─────────────────────────────── */
+    .btn { border: none; border-radius: 5px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+    .btn-ack  { background: rgba(88,166,255,0.15); color: var(--accent); }
+    .btn-res  { background: rgba(63,185,80,0.15);  color: var(--green); }
+    .btn-fp   { background: rgba(139,148,158,0.15); color: var(--muted); }
+    .btn:hover { filter: brightness(1.2); }
+
+    /* ── Event stream ───────────────────────────────── */
+    #event-stream {
+      font-family: monospace;
+      font-size: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      height: 420px;
+      overflow-y: auto;
+      color: var(--text);
+    }
+    .ev-line { padding: 2px 0; border-bottom: 1px solid rgba(48,54,61,0.3); }
+    .ev-line:last-child { border: none; }
+    .ev-ts  { color: var(--muted); }
+    .ev-type { color: var(--accent); font-weight: 600; }
+    .ev-alert { color: var(--red); }
+
+    /* ── Risk meter ─────────────────────────────────── */
+    .risk-bar-wrap { background: var(--border); border-radius: 4px; height: 8px; overflow: hidden; margin-top: 4px; }
+    .risk-bar { height: 100%; border-radius: 4px; transition: width .4s; }
+
+    /* ── Empty state ────────────────────────────────── */
+    .empty { color: var(--muted); text-align: center; padding: 40px; }
+
+    /* ── Toast ──────────────────────────────────────── */
+    #toast {
+      position: fixed; bottom: 20px; right: 20px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 8px; padding: 12px 18px;
+      font-size: 13px; color: var(--text);
+      display: none; z-index: 9999;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+    }
+  </style>
+</head>
+<body>
+
+<!-- Sidebar -->
+<div id="sidebar">
+  <div class="logo">🛡️ Guardian <span>Shadow AI Monitor</span></div>
+  <nav>
+    <a href="/"          class="{{ 'active' if page=='live'      else '' }}">📡 Live Events</a>
+    <a href="/agents"    class="{{ 'active' if page=='agents'    else '' }}">🤖 Agents</a>
+    <a href="/subagents" class="{{ 'active' if page=='subagents' else '' }}">🔗 Sub-Agents</a>
+    <a href="/alerts"    class="{{ 'active' if page=='alerts'    else '' }}">🚨 Alerts</a>
+    <a href="/risk"      class="{{ 'active' if page=='risk'      else '' }}">📊 Risk</a>
+    <a href="/reports"   class="{{ 'active' if page=='reports'   else '' }}">📄 Reports</a>
+    <a href="/settings"  class="{{ 'active' if page=='settings'  else '' }}">⚙️ Settings</a>
+  </nav>
+  <div class="status-dot" id="ws-status">
+    <span class="dot red" id="ws-dot"></span> Connecting…
+  </div>
+</div>
+
+<!-- Main -->
+<div id="main">
+  <div id="topbar">
+    <h1 id="page-title">Guardian Agent</h1>
+    <span class="badge" id="alert-badge">0</span>
+  </div>
+  <div id="content"><!-- page content injected by JS --></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ── Socket.IO connection ───────────────────────────────────
+const sock = io({ transports: ['websocket'] });
+let pendingAlertCount = 0;
+
+sock.on('connect', () => {
+  document.getElementById('ws-dot').className = 'dot green';
+  document.getElementById('ws-status').innerHTML = '<span class="dot green"></span> Connected';
+  toast('Connected to Guardian', 'green');
+  sock.emit('get_snapshot');
+});
+sock.on('disconnect', () => {
+  document.getElementById('ws-dot').className = 'dot red';
+  document.getElementById('ws-status').innerHTML = '<span class="dot red"></span> Disconnected';
+});
+
+// ── Global event cache (last 500) ──────────────────────────
+const events = [];
+function pushEvent(type, data) {
+  events.unshift({ type, data, ts: new Date().toISOString() });
+  if (events.length > 500) events.pop();
+  if (PAGE === 'live') renderLive();
+}
+
+sock.on('agent_discovered',    d => pushEvent('agent_discovered', d));
+sock.on('subagent_discovered', d => pushEvent('subagent_discovered', d));
+sock.on('action_tracked',      d => pushEvent('action_tracked', d));
+sock.on('snapshot',            d => { pushEvent('snapshot', d); refreshPage(); });
+sock.on('alert_created', d => {
+  pendingAlertCount++;
+  document.getElementById('alert-badge').style.display = 'inline';
+  document.getElementById('alert-badge').textContent   = pendingAlertCount;
+  pushEvent('alert_created', d);
+  const a = d.alert || {};
+  toast(`🚨 Alert [${(a.severity||'').toUpperCase()}]: ${(a.message||'').substring(0,60)}`, 'red');
+});
+sock.on('alert_updated', d => {
+  if (d.status !== 'NEW') pendingAlertCount = Math.max(0, pendingAlertCount - 1);
+  document.getElementById('alert-badge').textContent = pendingAlertCount || '';
+  if (pendingAlertCount === 0) document.getElementById('alert-badge').style.display = 'none';
+  if (PAGE === 'alerts') loadAlerts();
+});
+
+// ── Toast ──────────────────────────────────────────────────
+function toast(msg, color) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.borderColor = color === 'red' ? 'var(--red)' : 'var(--green)';
+  t.style.display = 'block';
+  clearTimeout(t._tid);
+  t._tid = setTimeout(() => t.style.display = 'none', 3500);
+}
+
+// ── Page routing ───────────────────────────────────────────
+const PAGE = '{{ page }}';
+const titles = {
+  live: '📡 Live Events',    agents: '🤖 Agents',
+  subagents: '🔗 Sub-Agents', alerts: '🚨 Alerts',
+  risk: '📊 Risk Scores',    reports: '📄 Compliance Reports',
+  settings: '⚙️ Settings'
+};
+document.getElementById('page-title').textContent = titles[PAGE] || 'Guardian';
+
+function refreshPage() {
+  if      (PAGE === 'live')      renderLive();
+  else if (PAGE === 'agents')    loadAgents();
+  else if (PAGE === 'subagents') loadSubagents();
+  else if (PAGE === 'alerts')    loadAlerts();
+  else if (PAGE === 'risk')      loadRisk();
+  else if (PAGE === 'reports')   loadReports();
+  else if (PAGE === 'settings')  loadSettings();
+}
+refreshPage();
+
+// ────────────────────────────────────────────────────────
+//  LIVE EVENTS PAGE
+// ────────────────────────────────────────────────────────
+function renderLive() {
+  const div = document.getElementById('content');
+  const lines = events.slice(0, 200).map(e => {
+    const ts   = e.ts.substring(11, 19);
+    const isAlert = e.type === 'alert_created';
+    const cls  = isAlert ? 'ev-line ev-alert' : 'ev-line';
+    const info = isAlert
+      ? `[${(e.data.alert||{}).severity||'?'}] ${(e.data.alert||{}).message||''}`
+      : JSON.stringify(e.data).substring(0, 120);
+    return `<div class="${cls}"><span class="ev-ts">${ts}</span> <span class="ev-type">${e.type}</span> ${escHtml(info)}</div>`;
+  }).join('');
+  div.innerHTML = `
+    <div class="card">
+      <h2>Real-time event stream <span style="float:right;font-size:11px;color:var(--muted)">${events.length} events</span></h2>
+      <div id="event-stream">${lines || '<div class="empty">Waiting for events…</div>'}</div>
+    </div>`;
+}
+
+// ────────────────────────────────────────────────────────
+//  AGENTS PAGE
+// ────────────────────────────────────────────────────────
+async function loadAgents() {
+  const data = await apiFetch('/api/v1/agents');
+  const agents = (data||{}).agents || [];
+  document.getElementById('content').innerHTML = `
+    <div class="card">
+      <h2>Main Agents (${agents.length})</h2>
+      ${agents.length === 0 ? '<div class="empty">No agents detected. Open ChatGPT or Claude in your browser.</div>' :
+      `<table>
+        <tr><th>Name</th><th>Type</th><th>Framework</th><th>Status</th><th>Sub-Agents</th><th>Discovered</th></tr>
+        ${agents.map(a => `
+          <tr>
+            <td><strong>${escHtml(a.name)}</strong></td>
+            <td>${escHtml(a.type||'')}</td>
+            <td>${escHtml(a.framework||'')}</td>
+            <td><span class="sev ${a.status==='WORKING'?'low':'medium'}">${escHtml(a.status||'')}</span></td>
+            <td>${(a.subagents||[]).length}</td>
+            <td style="color:var(--muted);font-size:12px">${(a.discovered_at||'').substring(0,19)}</td>
+          </tr>`).join('')}
+      </table>`}
+    </div>`;
+}
+
+// ────────────────────────────────────────────────────────
+//  SUB-AGENTS PAGE
+// ────────────────────────────────────────────────────────
+async function loadSubagents() {
+  const data = await apiFetch('/api/v1/agents');
+  const agents = (data||{}).agents || [];
+  const rows = agents.flatMap(a =>
+    ((a.subagents)||[]).map(s => `
+      <tr>
+        <td>${escHtml(a.name)}</td>
+        <td><strong>${escHtml(s.name)}</strong></td>
+        <td>${escHtml(s.role||'')}</td>
+        <td>${escHtml(s.discovered_by||'')}</td>
+        <td style="font-size:11px;color:var(--muted)">${formatPerms(s.permissions)}</td>
+        <td>${(s.confidence||0).toFixed(2)}</td>
+      </tr>`)
+  );
+  document.getElementById('content').innerHTML = `
+    <div class="card">
+      <h2>Sub-Agents</h2>
+      ${rows.length === 0 ? '<div class="empty">No sub-agents discovered yet.</div>' :
+      `<table>
+        <tr><th>Parent</th><th>Sub-Agent</th><th>Role</th><th>Discovered By</th><th>Permissions</th><th>Confidence</th></tr>
+        ${rows.join('')}
+      </table>`}
+    </div>`;
+}
+
+function formatPerms(perms) {
+  if (!perms) return '-';
+  if (Array.isArray(perms)) return perms.slice(0,4).join(', ') + (perms.length>4?' …':'');
+  if (typeof perms === 'string') {
+    try { const p = JSON.parse(perms); return formatPerms(p); } catch { return perms.substring(0,50); }
+  }
+  return '-';
+}
+
+// ────────────────────────────────────────────────────────
+//  ALERTS PAGE
+// ────────────────────────────────────────────────────────
+let alertFilter = '';
+async function loadAlerts() {
+  const qs   = alertFilter ? `?status=${alertFilter}` : '';
+  const data = await apiFetch('/api/v1/alerts' + qs);
+  const alerts = (data||{}).alerts || [];
+  const filterBtns = ['', 'NEW', 'ACKNOWLEDGED', 'RESOLVED', 'FALSE_POSITIVE']
+    .map(s => `<button class="btn ${alertFilter===s?'btn-ack':''}" onclick="setAlertFilter('${s}')">${s||'ALL'}</button>`)
+    .join(' ');
+  const rows = alerts.map(a => `
+    <tr id="alert-row-${a.id}">
+      <td>${a.id}</td>
+      <td><span class="sev ${a.severity||'low'}">${(a.severity||'').toUpperCase()}</span></td>
+      <td>${escHtml((a.message||'').substring(0,80))}</td>
+      <td>${escHtml(a.alert_type||'')}</td>
+      <td><span class="status-badge ${a.status||'NEW'}">${a.status||'NEW'}</span></td>
+      <td style="font-size:11px;color:var(--muted)">${(a.created_at||'').substring(0,19)}</td>
+      <td>
+        ${a.status==='NEW'?`
+          <button class="btn btn-ack" onclick="alertAction(${a.id},'acknowledge')">Ack</button>
+          <button class="btn btn-res" onclick="alertAction(${a.id},'resolve')">Resolve</button>
+          <button class="btn btn-fp"  onclick="alertAction(${a.id},'false-positive')">FP</button>
+        ` : ''}
+      </td>
+    </tr>`).join('');
+  document.getElementById('content').innerHTML = `
+    <div class="card">
+      <h2>Alerts (${alerts.length}) &nbsp;${filterBtns}</h2>
+      ${alerts.length === 0 ? '<div class="empty">No alerts match the selected filter.</div>' :
+      `<table>
+        <tr><th>#</th><th>Severity</th><th>Message</th><th>Type</th><th>Status</th><th>Created</th><th>Actions</th></tr>
+        ${rows}
+      </table>`}
+    </div>`;
+}
+function setAlertFilter(f) { alertFilter = f; loadAlerts(); }
+async function alertAction(id, action) {
+  const notes = action === 'false-positive' ? (prompt('Notes (optional):') || '') : '';
+  await apiFetch(`/api/v1/alerts/${id}/${action}`, 'POST', { notes });
+  toast(`Alert #${id} → ${action}`, 'green');
+  loadAlerts();
+}
+
+// ────────────────────────────────────────────────────────
+//  RISK PAGE
+// ────────────────────────────────────────────────────────
+async function loadRisk() {
+  const data   = await apiFetch('/api/v1/agents');
+  const agents = (data||{}).agents || [];
+  const cards  = agents.map(a => {
+    const subs = (a.subagents||[]);
+    const maxRisk = subs.reduce((m, s) => Math.max(m, s.confidence*100||0), 0);
+    const barColor = maxRisk >= 75 ? 'var(--red)' : maxRisk >= 50 ? 'var(--orange)' : maxRisk >= 25 ? 'var(--yellow)' : 'var(--green)';
+    return `
+      <div class="card" style="margin-bottom:12px">
+        <strong>${escHtml(a.name)}</strong>
+        <div class="risk-bar-wrap"><div class="risk-bar" style="width:${Math.min(100,maxRisk)}%;background:${barColor}"></div></div>
+        <div style="font-size:11px;color:var(--muted);margin-top:4px">
+          Sub-agents: ${subs.length} | Confidence max: ${maxRisk.toFixed(0)}%
+        </div>
+      </div>`;
+  }).join('');
+  document.getElementById('content').innerHTML =
+    agents.length === 0
+      ? '<div class="empty">No agents to score yet.</div>'
+      : `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px">${cards}</div>`;
+}
+
+// ────────────────────────────────────────────────────────
+//  REPORTS PAGE
+// ────────────────────────────────────────────────────────
+async function loadReports() {
+  const data    = await apiFetch('/api/v1/reports/list');
+  const reports = (data||{}).reports || [];
+  document.getElementById('content').innerHTML = `
+    <div class="card">
+      <h2>Compliance Reports</h2>
+      <div style="margin-bottom:14px">
+        <button class="btn btn-res" onclick="generateReport('pdf')">Generate PDF</button>
+        <button class="btn btn-ack" onclick="generateReport('json')" style="margin-left:6px">Export JSON</button>
+        <button class="btn btn-fp"  onclick="generateReport('csv')"  style="margin-left:6px">Export CSV</button>
+      </div>
+      ${reports.length === 0 ? '<div class="empty">No reports generated yet.</div>' :
+      `<table>
+        <tr><th>Filename</th><th>Size</th><th>Created</th><th></th></tr>
+        ${reports.map(r => `
+          <tr>
+            <td>${escHtml(r.name)}</td>
+            <td>${r.size_kb} KB</td>
+            <td style="color:var(--muted);font-size:12px">${r.created.substring(0,19)}</td>
+            <td><a href="${r.download_url}" class="btn btn-ack" style="text-decoration:none">Download</a></td>
+          </tr>`).join('')}
+      </table>`}
+    </div>`;
+}
+async function generateReport(fmt) {
+  toast(`Generating ${fmt.toUpperCase()} report…`, 'green');
+  const resp = await apiFetch('/api/v1/reports/compliance', 'POST', { format: fmt });
+  if (fmt === 'json') {
+    const blob = new Blob([JSON.stringify(resp, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `compliance_${Date.now()}.json`;
+    a.click();
+  } else {
+    toast(`Report ready: ${(resp||{}).path || 'done'}`, 'green');
+    loadReports();
+  }
+}
+
+// ────────────────────────────────────────────────────────
+//  SETTINGS PAGE
+// ────────────────────────────────────────────────────────
+async function loadSettings() {
+  const data = await apiFetch('/api/v1/status');
+  document.getElementById('content').innerHTML = `
+    <div class="card">
+      <h2>Configuration (read-only)</h2>
+      <table>
+        <tr><td style="color:var(--muted)">Dashboard status</td><td>${(data||{}).status||'?'}</td></tr>
+        <tr><td style="color:var(--muted)">Upstream WS</td><td>${(data||{}).upstream||'?'}</td></tr>
+        <tr><td style="color:var(--muted)">Server time</td><td>${((data||{}).timestamp||'').substring(0,19)}</td></tr>
+      </table>
+      <p style="margin-top:14px;color:var(--muted);font-size:12px">
+        Edit <code>config/settings.json</code> or <code>.env</code> to change settings. Restart required.
+      </p>
+    </div>`;
+}
+
+// ────────────────────────────────────────────────────────
+//  Utilities
+// ────────────────────────────────────────────────────────
+async function apiFetch(path, method='GET', body=null) {
+  try {
+    const opts = { method, headers: {'Content-Type':'application/json'} };
+    if (body) opts.body = JSON.stringify(body);
+    const r = await fetch(path, opts);
+    return await r.json();
+  } catch(e) {
+    console.error('API error', path, e);
+    return null;
+  }
+}
+function escHtml(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+</script>
+</body>
+</html>

@@ -4,7 +4,11 @@ Flask-SocketIO WebSocket server for real-time event broadcasting.
 Broadcasts agent discoveries, actions, alerts, and sub-agent updates to subscribed clients.
 """
 
-from __future__ import annotations
+import sys
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding='utf-8', errors='replace')
 
 import threading
 from datetime import datetime
@@ -33,8 +37,15 @@ class WebSocketServer:
         host: str = '0.0.0.0',
         port: int = 5001,
     ):
+        import os
+        from pathlib import Path
         global _socketio, _app
-        self.db = db or Database()
+        # Use canonical DB path: GUARDIAN_DB env > ~/.guardian_agent/guardian.db
+        _db_path = os.getenv(
+            "GUARDIAN_DB",
+            str(Path.home() / ".guardian_agent" / "guardian.db"),
+        )
+        self.db = db or Database(_db_path)
         self.host = host
         self.port = port
         self._subscriptions: Dict[str, Set[str]] = {}  # sid -> rooms
@@ -66,6 +77,53 @@ class WebSocketServer:
             payload = data.get('payload', {})
             self.broadcast(event, payload, room=data.get('room'))
             return jsonify({'status': 'broadcast', 'event': event})
+
+        @self.app.route('/api/tool_event', methods=['POST'])
+        def receive_tool_event():
+            """
+            Receive tool events from the Chrome extension content.js.
+            Persists to tool_events table and broadcasts over WebSocket.
+
+            Expected body (from content.js):
+              {
+                "agent_id":       "chatgpt_browser",
+                "sub_agent_name": "code_runner",
+                "tool_name":      "code_runner",
+                "action_type":    "execute:python",
+                "target":         "import os...",
+                "timestamp":      "2026-09-27T12:00:00.000Z"
+              }
+            """
+            data = request.json or {}
+
+            # Validate required fields
+            if not data.get('agent_id') or not data.get('action_type'):
+                return jsonify({'status': 'error', 'reason': 'missing agent_id or action_type'}), 400
+
+            event_data = {
+                'agent_id':      str(data.get('agent_id', '')),
+                'sub_agent_name': str(data.get('sub_agent_name', '')),
+                'tool_name':     str(data.get('tool_name', data.get('action_type', ''))),
+                'action_type':   str(data.get('action_type', '')),
+                'target':        str(data.get('target', 'unknown')),
+            }
+
+            # Persist to DB
+            event_id = None
+            try:
+                event_id = self.db.save_tool_event(event_data)
+            except Exception as exc:
+                import logging
+                logging.getLogger(__name__).warning('tool_event DB save failed: %s', exc)
+
+            # Broadcast over WebSocket so event_processor.py picks it up
+            self.broadcast_action({
+                **event_data,
+                'id':        event_id,
+                'timestamp': data.get('timestamp', datetime.now().isoformat()),
+            })
+
+            return jsonify({'status': 'ok', 'id': event_id})
 
     def _register_events(self) -> None:
         @self.socketio.on('connect')
@@ -137,7 +195,7 @@ class WebSocketServer:
         if room:
             self.socketio.emit(event, data, room=room)
         else:
-            self.socketio.emit(event, data, broadcast=True)
+            self.socketio.emit(event, data)
         for cb in self._callbacks:
             try:
                 cb({'event': event, 'payload': data})
@@ -174,6 +232,17 @@ class WebSocketServer:
 ╚═══════════════════════════════════════════════════════════════════╝
         """)
         self.socketio.run(self.app, host=self.host, port=self.port, debug=debug, allow_unsafe_werkzeug=True)
+
+    def start(self, debug: bool = False) -> threading.Thread:
+        """Alias for run_background."""
+        return self.run_background(debug=debug)
+
+    def stop(self) -> None:
+        """Gracefully signal server stop."""
+        try:
+            self.socketio.stop()
+        except Exception:
+            pass
 
     def run_background(self, debug: bool = False) -> threading.Thread:
         """Start server in a background thread."""

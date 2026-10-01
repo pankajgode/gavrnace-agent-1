@@ -1,17 +1,69 @@
 {
-    "auto_start": true,
-    "scan_interval": 10,
-    "alert_threshold": "medium",
-    "ai_provider": "gemini",
-    "api_key": "",
-    "model": "gemini-3.5-flash",
-    "monitoring": {
-        "enabled": true,
-        "log_suspicious": true,
-        "notify_user": true
-    },
-    "database": {
-        "path": "~/.guardian_agent/guardian.db",
-        "retention_days": 30
-    }
+  "_comment": "Guardian Agent configuration. Env vars take precedence over values here.",
+
+  "llm": {
+    "provider": "openai",
+    "model": "gpt-4o-mini",
+    "temperature": 0.2,
+    "timeout_seconds": 10,
+    "max_retries": 3,
+    "cache_ttl_seconds": 3600,
+    "cache_max_entries": 1000
+  },
+
+  "rag": {
+    "enabled": true,
+    "api_url": "http://localhost:5002",
+    "timeout_seconds": 2,
+    "top_k": 5,
+    "fallback_on_error": true
+  },
+
+  "alerts": {
+    "risk_threshold_medium": 25,
+    "risk_threshold_high": 50,
+    "risk_threshold_critical": 75,
+    "dedup_window_seconds": 300,
+    "dedup_max_cache": 10000,
+    "sensitive_targets": [
+      "/etc/", "/etc/passwd", "/etc/shadow", "~/.ssh", ".env",
+      "credentials", "secrets", "C:\\Windows\\System32"
+    ],
+    "repeated_action_window_seconds": 60,
+    "repeated_action_count": 3
+  },
+
+  "siem": {
+    "enabled": false,
+    "url": "",
+    "token": "",
+    "format": "json",
+    "min_severity": "high",
+    "queue_max": 1000,
+    "retry_attempts": 3
+  },
+
+  "compliance": {
+    "frameworks": ["GDPR", "SOC2", "HIPAA"],
+    "output_dir": "~/.guardian_agent/reports"
+  },
+
+  "database": {
+    "path": "~/.guardian_agent/guardian.db",
+    "retention_days": 30
+  },
+
+  "monitoring": {
+    "enabled": true,
+    "scan_interval_seconds": 10,
+    "log_suspicious": true,
+    "notify_user": true
+  },
+
+  "ports": {
+    "extension_server": 5000,
+    "websocket_server": 5001,
+    "rag_api": 5002,
+    "dashboard": 5003
+  }
 }

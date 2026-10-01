@@ -4,7 +4,7 @@
 import psutil
 import time
 from datetime import datetime
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Any
 import json
 
 class SubAgentDiscovery:
@@ -17,11 +17,23 @@ class SubAgentDiscovery:
         self.db = db
         self.discovered_cache = {}
         
-    def discover(self, agent: Dict) -> List[Dict]:
+    def discover_for_agent(self, agent: Any, parent_pid: Optional[int] = None, framework: Optional[str] = None, **kwargs) -> List[Dict]:
+        if not isinstance(agent, dict):
+            agent = {'id': agent, 'name': str(agent), 'pid': parent_pid, 'framework': framework or 'default'}
+        else:
+            if parent_pid and not agent.get('pid'):
+                agent['pid'] = parent_pid
+            if framework and not agent.get('framework'):
+                agent['framework'] = framework
+        return self.discover(agent)
+
+    def discover(self, agent: Any) -> List[Dict]:
         """
         Discover sub-agents for a main agent using multiple methods
         Returns list of discovered sub-agents with confidence scores
         """
+        if not isinstance(agent, dict):
+            agent = {'id': agent, 'name': str(agent)}
         agent_id = agent.get('id')
         agent_name = agent.get('name', 'Unknown')
         

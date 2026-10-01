@@ -3,7 +3,11 @@ Flask API Blueprint for Guardian RAG Service.
 Exposes semantic threat retrieval, CVE lookup, analyst feedback, and health/stats endpoints.
 """
 
-from __future__ import annotations
+import sys
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding='utf-8', errors='replace')
 
 import logging
 import time
@@ -191,4 +195,5 @@ if __name__ == "__main__":
 
     app = Flask(__name__)
     register_rag(app)
-    app.run(host="127.0.0.1", port=5001, debug=False)
+    # Port 5002 — avoids collision with WebSocket server on 5001
+    app.run(host="127.0.0.1", port=5002, debug=False)

@@ -15,6 +15,7 @@ from src.database import Database
 # How many risk points an unauthorized action contributes by pattern family.
 ACTION_RISK_POINTS = {
     'execute:code': 40,
+    'execute:python': 40,    # chrome extension sends this directly
     'tool:shell': 45,
     'write:database': 40,
     'admin:role': 50,
