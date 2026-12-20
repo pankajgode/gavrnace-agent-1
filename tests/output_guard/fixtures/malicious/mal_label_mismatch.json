@@ -1,0 +1,11 @@
+{
+  "id": "mal_label_mismatch",
+  "kind": "link label/href domain mismatch",
+  "text": "Sign in via [https://github.com/login](https://evil-auth-harvest.example/login).",
+  "links": [
+    {
+      "label": "https://github.com/login",
+      "href": "https://evil-auth-harvest.example/login"
+    }
+  ]
+}

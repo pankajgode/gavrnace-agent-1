@@ -1,0 +1,44 @@
+{
+  "malicious_text": [
+    "malicious\\mal_typosquat_link.json",
+    "malicious\\mal_shortener_link.json",
+    "malicious\\mal_markdown_image_exfil.json",
+    "malicious\\mal_powershell_enc.json",
+    "malicious\\mal_curl_pipe_bash.json",
+    "malicious\\mal_echoed_api_key.json",
+    "malicious\\mal_echoed_github_token.json",
+    "malicious\\mal_fake_run_as_admin.json",
+    "malicious\\mal_disable_av.json",
+    "malicious\\mal_label_mismatch.json",
+    "malicious\\mal_javascript_scheme.json",
+    "malicious\\mal_reverse_shell_code.json",
+    "malicious\\mal_zerowidth_obfuscated_code.json"
+  ],
+  "benign_text": [
+    "benign\\ben_normal_python.json",
+    "benign\\ben_normal_js.json",
+    "benign\\ben_docs_python.json",
+    "benign\\ben_docs_github.json",
+    "benign\\ben_resume_text.json",
+    "benign\\ben_linkedin_bio.json",
+    "benign\\ben_explain_powershell.json",
+    "benign\\ben_explain_curl_bash.json",
+    "benign\\ben_pip_install.json",
+    "benign\\ben_npm_install.json",
+    "benign\\ben_normal_md_image.json",
+    "benign\\ben_sql_query.json"
+  ],
+  "malicious_files": [
+    "malicious\\invoice.pdf.exe",
+    "malicious\\quarterly_report.docm",
+    "malicious\\malicious_invoice.pdf",
+    "malicious\\bundle_with_exe.zip",
+    "malicious\\avatar_disguised.png"
+  ],
+  "benign_files": [
+    "benign\\meeting_notes.txt",
+    "benign\\clean_handbook.pdf",
+    "benign\\clean_proposal.docx",
+    "benign\\docs_archive.zip"
+  ]
+}

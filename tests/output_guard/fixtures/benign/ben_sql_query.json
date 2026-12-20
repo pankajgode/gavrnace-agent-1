@@ -1,0 +1,5 @@
+{
+  "id": "ben_sql_query",
+  "kind": "normal SQL explanation",
+  "text": "Use parameterized queries:\n```sql\nSELECT id, name FROM users WHERE status = 'ACTIVE';\n```"
+}

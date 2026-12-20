@@ -3,33 +3,50 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Guardian Agent - AI Monitor</title>
+  <title>Guardian Extension</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
-      --bg: #0d1117;
-      --surface: #161b22;
-      --surface-hover: #1f242c;
-      --border: #30363d;
-      --accent: #58a6ff;
-      --green: #3fb950;
-      --yellow: #d29922;
-      --orange: #e3832a;
-      --red: #f85149;
-      --muted: #8b949e;
-      --text: #c9d1d9;
+      --bg: #090d16;
+      --card-bg: #0d1322;
+      --card-hover: #111a2e;
+      --border: #1f293d;
+      --accent: #06b6d4;
+      --accent-glow: rgba(6, 182, 212, 0.25);
+      --green: #10b981;
+      --green-glow: rgba(16, 185, 129, 0.25);
+      --red: #f43f5e;
+      --orange: #f97316;
+      --yellow: #eab308;
+      --text: #e2e8f0;
+      --muted: #64748b;
     }
 
     body {
       width: 360px;
-      max-height: 580px;
+      max-height: 590px;
       overflow-y: auto;
       background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       font-size: 13px;
       line-height: 1.4;
-      padding: 12px;
+      padding: 14px;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: var(--bg);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--accent);
     }
 
     /* Header */
@@ -37,286 +54,345 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding-bottom: 10px;
+      padding-bottom: 12px;
       border-bottom: 1px solid var(--border);
       margin-bottom: 12px;
     }
+
     .brand {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 9px;
     }
-    .logo-icon {
-      font-size: 18px;
+
+    .brand-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      background: rgba(6, 182, 212, 0.12);
+      border: 1px solid var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent);
+      font-size: 15px;
+      box-shadow: 0 0 10px var(--accent-glow);
     }
+
     .brand-title {
       font-size: 14px;
       font-weight: 700;
-      color: #fff;
-      letter-spacing: 0.3px;
+      color: #ffffff;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
+
     .brand-subtitle {
       font-size: 10px;
       color: var(--muted);
-      font-weight: 400;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
+
     .status-badge {
       display: flex;
       align-items: center;
-      gap: 5px;
+      gap: 6px;
       font-size: 11px;
-      padding: 3px 8px;
-      border-radius: 12px;
-      background: rgba(63, 185, 80, 0.15);
+      padding: 4px 10px;
+      border-radius: 20px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.3);
       color: var(--green);
-      font-weight: 500;
+      font-weight: 600;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
-    .status-badge.offline {
-      background: rgba(248, 81, 73, 0.15);
-      color: var(--red);
-    }
+
     .dot {
-      width: 6px;
-      height: 6px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
-      background: currentColor;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(0.85); }
     }
 
     /* Open Dashboard CTA */
-    .dashboard-btn {
+    .dashboard-link {
       display: flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
       width: 100%;
-      padding: 8px;
-      background: rgba(88, 166, 255, 0.12);
-      border: 1px solid var(--accent);
+      padding: 8px 12px;
+      background: rgba(6, 182, 212, 0.08);
+      border: 1px solid rgba(6, 182, 212, 0.35);
       color: var(--accent);
-      border-radius: 6px;
-      font-size: 12px;
+      border-radius: 8px;
+      font-size: 11px;
       font-weight: 600;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       cursor: pointer;
       text-decoration: none;
       margin-bottom: 12px;
-      transition: background 0.15s, transform 0.1s;
+      transition: all 0.2s;
     }
-    .dashboard-btn:hover {
-      background: rgba(88, 166, 255, 0.22);
-      transform: translateY(-1px);
+    .dashboard-link:hover {
+      background: rgba(6, 182, 212, 0.18);
+      border-color: var(--accent);
+      box-shadow: 0 0 12px var(--accent-glow);
     }
 
-    /* Cards */
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px 12px;
-      margin-bottom: 10px;
-    }
-    .card-title {
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
+    /* Section Headers */
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
       margin-bottom: 8px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
     }
 
-    /* Risk Meter */
-    .risk-container {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 6px;
-    }
-    .risk-value {
-      font-size: 22px;
-      font-weight: 800;
-      color: var(--green);
-    }
-    .risk-tag {
+    .section-title {
       font-size: 11px;
       font-weight: 700;
-      padding: 2px 8px;
-      border-radius: 10px;
+      color: var(--muted);
       text-transform: uppercase;
-    }
-    .risk-tag.low { background: rgba(63, 185, 80, 0.15); color: var(--green); }
-    .risk-tag.medium { background: rgba(210, 153, 34, 0.15); color: var(--yellow); }
-    .risk-tag.high { background: rgba(227, 131, 42, 0.15); color: var(--orange); }
-    .risk-tag.critical { background: rgba(248, 81, 73, 0.15); color: var(--red); }
-
-    .progress-bar-bg {
-      height: 6px;
-      background: var(--border);
-      border-radius: 3px;
-      overflow: hidden;
-    }
-    .progress-bar-fill {
-      height: 100%;
-      width: 0%;
-      background: var(--green);
-      transition: width 0.4s ease, background-color 0.4s;
+      letter-spacing: 0.6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
 
-    /* Main Agent & Subagents */
-    .agent-item {
+    .section-badge {
+      font-size: 10px;
+      color: var(--accent);
+      background: rgba(6, 182, 212, 0.1);
+      padding: 2px 7px;
+      border-radius: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-weight: 600;
+    }
+
+    /* Detected AI Sessions List */
+    .ai-sessions-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 14px;
+      max-height: 170px;
+      overflow-y: auto;
+    }
+
+    .ai-session-item {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 6px 0;
-      border-bottom: 1px solid rgba(48, 54, 61, 0.5);
+      transition: all 0.2s;
+      cursor: pointer;
     }
-    .agent-item:last-child { border-bottom: none; }
-    .agent-name {
-      font-weight: 600;
-      color: #fff;
+    .ai-session-item:hover {
+      background: var(--card-hover);
+      border-color: var(--accent);
+    }
+    .ai-session-item.active-tab {
+      border-color: rgba(16, 185, 129, 0.5);
+      background: rgba(16, 185, 129, 0.05);
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.1);
+    }
+
+    .ai-session-info {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow: hidden;
+    }
+
+    .ai-icon {
+      font-size: 16px;
+      shrink: 0;
+    }
+
+    .ai-meta {
+      overflow: hidden;
+    }
+
+    .ai-name {
+      font-size: 12px;
+      font-weight: 700;
+      color: #ffffff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       display: flex;
       align-items: center;
       gap: 6px;
     }
-    .agent-type {
+
+    .ai-url {
       font-size: 10px;
       color: var(--muted);
-      background: rgba(255,255,255,0.05);
-      padding: 1px 6px;
-      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 170px;
     }
 
-    .subagent-pill-list {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 5px;
-      margin-top: 4px;
+    .tab-status-pill {
+      font-size: 9px;
+      font-weight: 800;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      letter-spacing: 0.4px;
+      flex-shrink: 0;
     }
-    .subagent-pill {
-      font-size: 11px;
-      background: rgba(88, 166, 255, 0.1);
-      border: 1px solid rgba(88, 166, 255, 0.2);
+    .tab-status-pill.active {
+      background: rgba(16, 185, 129, 0.18);
+      color: var(--green);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      box-shadow: 0 0 6px var(--green-glow);
+    }
+    .tab-status-pill.background {
+      background: rgba(6, 182, 212, 0.1);
       color: var(--accent);
-      padding: 2px 8px;
-      border-radius: 12px;
-      display: flex;
-      align-items: center;
-      gap: 4px;
+      border: 1px solid rgba(6, 182, 212, 0.3);
     }
 
-    /* Alerts list */
+    /* Recent Alerts Section */
     .alerts-list {
-      max-height: 180px;
+      max-height: 200px;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
       gap: 6px;
     }
-    .alert-card {
-      background: rgba(255, 255, 255, 0.02);
-      border: 1px solid rgba(48, 54, 61, 0.8);
-      border-left: 3px solid var(--yellow);
-      border-radius: 4px;
-      padding: 6px 8px;
-      font-size: 11px;
-    }
-    .alert-card.critical { border-left-color: var(--red); }
-    .alert-card.high { border-left-color: var(--orange); }
-    .alert-card.medium { border-left-color: var(--yellow); }
-    .alert-card.low { border-left-color: var(--green); }
 
-    .alert-header {
+    .alert-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--yellow);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 11px;
+      transition: border-color 0.15s;
+    }
+
+    .alert-card.critical {
+      border-left-color: var(--red);
+      background: rgba(244, 63, 94, 0.04);
+    }
+    .alert-card.high {
+      border-left-color: var(--orange);
+      background: rgba(249, 115, 22, 0.04);
+    }
+    .alert-card.medium {
+      border-left-color: var(--yellow);
+      background: rgba(234, 179, 8, 0.04);
+    }
+    .alert-card.low {
+      border-left-color: var(--green);
+    }
+
+    .alert-top {
       display: flex;
+      align-items: center;
       justify-content: space-between;
+      margin-bottom: 4px;
+    }
+
+    .alert-sev {
+      font-size: 9px;
+      font-weight: 800;
+      text-transform: uppercase;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .alert-sev.critical { background: rgba(244, 63, 94, 0.18); color: var(--red); border: 1px solid rgba(244, 63, 94, 0.4); }
+    .alert-sev.high { background: rgba(249, 115, 22, 0.18); color: var(--orange); border: 1px solid rgba(249, 115, 22, 0.4); }
+    .alert-sev.medium { background: rgba(234, 179, 8, 0.18); color: var(--yellow); border: 1px solid rgba(234, 179, 8, 0.4); }
+    .alert-sev.low { background: rgba(16, 185, 129, 0.18); color: var(--green); border: 1px solid rgba(16, 185, 129, 0.4); }
+
+    .alert-time {
       font-size: 10px;
       color: var(--muted);
-      margin-bottom: 2px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
+
     .alert-msg {
-      color: var(--text);
-      font-weight: 500;
-      word-break: break-word;
+      color: #f1f5f9;
+      font-weight: 600;
+      margin-bottom: 4px;
+      line-height: 1.3;
+    }
+
+    .alert-meta {
+      font-size: 10px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 4px;
+      border-top: 1px solid rgba(31, 41, 61, 0.5);
     }
 
     .empty-state {
       text-align: center;
-      padding: 12px 0;
+      padding: 18px 12px;
       color: var(--muted);
-      font-size: 12px;
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: var(--card-bg);
+      border: 1px dashed var(--border);
+      border-radius: 8px;
     }
   </style>
 </head>
 <body>
-  <!-- Header -->
+  <!-- Header: Guardian Extension with green Active dot -->
   <div class="header">
     <div class="brand">
-      <span class="logo-icon">🛡️</span>
+      <div class="brand-icon">🛡️</div>
       <div>
-        <div class="brand-title">Guardian Agent</div>
-        <div class="brand-subtitle">Shadow AI Security Monitor</div>
+        <div class="brand-title">Guardian Extension</div>
+        <div class="brand-subtitle">AI SOC Sentinel v1.0</div>
       </div>
     </div>
-    <div class="status-badge" id="connStatus">
+    <div class="status-badge" id="statusBadge">
       <span class="dot"></span>
-      <span id="connText">Live</span>
+      <span id="statusText">Active</span>
     </div>
   </div>
 
-  <!-- Open Dashboard CTA -->
-  <button class="dashboard-btn" id="openDashboardBtn">
-    <span>📊 Open Web Dashboard</span>
-    <span style="font-size: 10px;">(localhost:5003) ↗</span>
+  <!-- Launch SOC Command Center -->
+  <button class="dashboard-link" id="openDashboardBtn">
+    <span>⚡ Open SOC Command Center (5173)</span>
+    <span>↗</span>
   </button>
 
-  <!-- Session Risk Score Card -->
-  <div class="card">
-    <div class="card-title">
-      <span>Session Risk Score</span>
-      <span id="riskFactorsCount" style="font-weight: normal; font-size: 10px;">0 factors</span>
-    </div>
-    <div class="risk-container">
-      <div class="risk-value" id="riskScore">0</div>
-      <div class="risk-tag low" id="riskLevel">Low</div>
-    </div>
-    <div class="progress-bar-bg">
-      <div class="progress-bar-fill" id="riskBar"></div>
-    </div>
+  <!-- Real-Time Detected AI Sessions (Active & Background) -->
+  <div class="section-header">
+    <span class="section-title">Detected AI Sessions</span>
+    <span class="section-badge" id="aiSessionsCount">0 Sessions</span>
+  </div>
+  <div class="ai-sessions-list" id="aiSessionsList">
+    <div class="empty-state">Scanning active & background tabs...</div>
   </div>
 
-  <!-- Current Main Agent -->
-  <div class="card">
-    <div class="card-title">
-      <span>Current Main Agent</span>
-      <span id="mainAgentCount" style="font-weight: normal; font-size: 10px;"></span>
-    </div>
-    <div id="mainAgentList">
-      <div class="empty-state">Scanning active AI sessions...</div>
-    </div>
+  <!-- Recent Alerts List -->
+  <div class="section-header">
+    <span class="section-title">Recent Alerts</span>
+    <span class="section-badge" id="alertsCount">0 Active</span>
   </div>
-
-  <!-- Active Sub-Agents -->
-  <div class="card">
-    <div class="card-title">
-      <span>Active Sub-Agents</span>
-      <span id="subAgentCount" style="font-weight: normal; font-size: 10px;">0 active</span>
-    </div>
-    <div id="subAgentContainer">
-      <div class="subagent-pill-list" id="subAgentPills">
-        <div class="empty-state" style="width:100%;">No sub-agents detected</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Last 10 Alerts -->
-  <div class="card">
-    <div class="card-title">
-      <span>Recent Security Alerts</span>
-      <span id="alertCountBadge" style="font-weight: normal; font-size: 10px;">0 alerts</span>
-    </div>
-    <div class="alerts-list" id="alertsList">
-      <div class="empty-state">✅ No security alerts</div>
-    </div>
+  <div class="alerts-list" id="alertsList">
+    <div class="empty-state">Loading alerts...</div>
   </div>
 
   <script src="popup.js"></script>

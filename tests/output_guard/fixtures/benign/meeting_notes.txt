@@ -1,0 +1,3 @@
+Project sync notes:
+- Review latency targets.
+- Update docs.

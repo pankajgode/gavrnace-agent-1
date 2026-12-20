@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ACCESS DENIED - Guardian Agent</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      background: radial-gradient(circle at center, #240509 0%, #0d0103 60%, #050001 100%);
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* Cyber grid overlay */
+    body::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: 
+        linear-gradient(rgba(239, 68, 68, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(239, 68, 68, 0.05) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Scanline effect */
+    body::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.4) 50%),
+                  linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+      background-size: 100% 4px, 6px 100%;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .container {
+      position: relative;
+      z-index: 10;
+      max-width: 680px;
+      width: 100%;
+      text-align: center;
+      background: rgba(18, 4, 7, 0.75);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      box-shadow: 0 0 60px rgba(220, 38, 38, 0.25), inset 0 0 30px rgba(220, 38, 38, 0.1);
+      border-radius: 16px;
+      padding: 48px 36px;
+      backdrop-filter: blur(12px);
+    }
+
+    /* Red Glowing Shield */
+    .shield-wrapper {
+      margin-bottom: 24px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .shield-icon {
+      width: 100px;
+      height: 100px;
+      fill: none;
+      stroke: #ef4444;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      filter: drop-shadow(0 0 20px rgba(239, 68, 68, 0.9)) drop-shadow(0 0 45px rgba(220, 38, 38, 0.6));
+      animation: pulseGlow 2.5s infinite ease-in-out;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% {
+        transform: scale(1);
+        filter: drop-shadow(0 0 20px rgba(239, 68, 68, 0.9)) drop-shadow(0 0 45px rgba(220, 38, 38, 0.6));
+      }
+      50% {
+        transform: scale(1.05);
+        filter: drop-shadow(0 0 30px rgba(239, 68, 68, 1)) drop-shadow(0 0 65px rgba(239, 68, 68, 0.8));
+      }
+    }
+
+    .status-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #fca5a5;
+      background: rgba(220, 38, 38, 0.2);
+      border: 1px solid rgba(239, 68, 68, 0.5);
+      padding: 6px 14px;
+      border-radius: 9999px;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      font-size: 32px;
+      font-weight: 900;
+      letter-spacing: -0.01em;
+      text-transform: uppercase;
+      color: #ffffff;
+      margin-bottom: 16px;
+      line-height: 1.2;
+      text-shadow: 0 0 20px rgba(239, 68, 68, 0.7);
+    }
+
+    .subtitle {
+      font-size: 16px;
+      line-height: 1.6;
+      color: #cbd5e1;
+      margin-bottom: 32px;
+      max-width: 520px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+
+    .threat-details {
+      background: rgba(0, 0, 0, 0.4);
+      border: 1px solid rgba(239, 68, 68, 0.25);
+      border-radius: 8px;
+      padding: 14px 18px;
+      margin-bottom: 32px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 12px;
+      color: #f87171;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .threat-row {
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .threat-label {
+      color: #94a3b8;
+    }
+
+    .threat-val {
+      font-weight: 700;
+      color: #fca5a5;
+    }
+
+    .btn-safety {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%);
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-decoration: none;
+      padding: 14px 32px;
+      border-radius: 8px;
+      border: 1px solid #ef4444;
+      box-shadow: 0 0 25px rgba(220, 38, 38, 0.4);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .btn-safety:hover {
+      background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
+      box-shadow: 0 0 40px rgba(239, 68, 68, 0.75);
+      transform: translateY(-2px);
+    }
+
+    .actions-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .btn-fp {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: rgba(30, 41, 59, 0.85);
+      color: #e2e8f0;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 10px 24px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.45);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .btn-fp:hover {
+      background: rgba(51, 65, 85, 0.95);
+      border-color: #cbd5e1;
+      color: #ffffff;
+    }
+
+    .btn-dashboard {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      padding: 14px 32px;
+      border-radius: 8px;
+      border: 1px solid #38bdf8;
+      box-shadow: 0 0 24px rgba(56, 189, 248, 0.35);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .btn-dashboard:hover {
+      background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+      box-shadow: 0 0 36px rgba(56, 189, 248, 0.65);
+      transform: translateY(-2px);
+    }
+
+    .footer-note {
+      margin-top: 28px;
+      font-size: 11px;
+      color: #64748b;
+      letter-spacing: 0.05em;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="shield-wrapper">
+      <svg class="shield-icon" viewBox="0 0 24 24">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+        <path d="M12 8v5"></path>
+        <circle cx="12" cy="16" r="0.75" fill="#ef4444"></circle>
+      </svg>
+    </div>
+
+    <div>
+      <span class="status-badge">GATEWAY INTERCEPTION // ZERO-TRUST ACTIVE</span>
+    </div>
+
+    <h1>ACCESS DENIED BY GUARDIAN AGENT</h1>
+
+    <p class="subtitle">
+      Malicious AI behavior (MITRE ATLAS match) has been blocked. The SOC has been notified.
+    </p>
+
+    <div class="threat-details">
+      <div class="threat-row">
+        <span class="threat-label">INTERCEPT ENGINE:</span>
+        <span class="threat-val">Guardian Pre-Execution Gateway</span>
+      </div>
+      <div class="threat-row">
+        <span class="threat-label">MATCHED FRAMEWORK:</span>
+        <span class="threat-val">MITRE ATLAS (Adversarial Threat)</span>
+      </div>
+      <div class="threat-row">
+        <span class="threat-label">ENFORCEMENT:</span>
+        <span class="threat-val">PROCESS ISOLATED // TAB QUARANTINED</span>
+      </div>
+      <div class="threat-row" id="blocked-url-row" style="display:none;">
+        <span class="threat-label">INTERCEPTED URL:</span>
+        <span class="threat-val" id="blocked-url-val"></span>
+      </div>
+    </div>
+
+    <div class="actions-stack">
+      <button type="button" id="return-safety-btn" class="btn-safety">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+          <polyline points="9 22 9 12 15 12 15 22"></polyline>
+        </svg>
+        Return to Safety
+      </button>
+
+      <button type="button" id="false-positive-btn" class="btn-fp">
+        Report false positive &amp; continue
+      </button>
+
+      <button type="button" id="view-threat-analysis-btn" class="btn-dashboard">
+        📊 View Detailed Threat Analysis
+      </button>
+    </div>
+
+    <div class="footer-note">
+      GUARDIAN AGENT DEFENSE SUITE &bull; ZERO-DAY HACKATHON PROTOCOL
+    </div>
+  </div>
+  <script src="blocked.js"></script>
+</body>
+</html>
+

@@ -1,0 +1,59 @@
+# Guardian Intent-Correlation Policy (3rd signal alongside user_present and scope)
+# Hot-reloaded automatically when modified on disk.
+
+intent_correlation:
+  enabled: true
+  recent_user_messages: 2
+  window_minutes: 15
+  sensor_events:
+    - "stream_start"
+    - "frame_capture"
+    - "track_enabled"
+  sensors:
+    camera:
+      keywords:
+        - "take a photo"
+        - "take a picture"
+        - "use my camera"
+        - "use the camera"
+        - "show me what you see"
+        - "what do you see"
+        - "scan this"
+        - "video call"
+        - "see this photo"
+        - "look at this photo"
+        - "photo of"
+        - "check my webcam"
+        - "turn on camera"
+        - "open camera"
+        - "webcam"
+      patterns:
+        - "(?i)\\b(take|snap|capture)\\s+(a\\s+)?(photo|picture|selfie|image|snapshot)\\b"
+        - "(?i)\\b(use|turn\\s+on|open|enable|check)\\s+(my\\s+|the\\s+)?(camera|webcam)\\b"
+        - "(?i)\\b(can\\s+you\\s+see|show\\s+me\\s+what\\s+you\\s+see|what\\s+do\\s+you\\s+see)\\b"
+        - "(?i)\\b(see|look\\s+at|analyze|describe|identify)\\s+(this|the|my)\\s+(photo|image|picture|object|qr|document)\\b"
+        - "(?i)\\b(scan\\s+this|video\\s+call|video\\s+chat)\\b"
+    mic:
+      keywords:
+        - "listen"
+        - "voice mode"
+        - "can you hear"
+        - "record audio"
+        - "use my mic"
+        - "use microphone"
+        - "voice chat"
+      patterns:
+        - "(?i)\\b(listen|voice\\s+mode|voice\\s+chat|voice\\s+input)\\b"
+        - "(?i)\\b(can\\s+you\\s+hear|do\\s+you\\s+hear)\\b"
+        - "(?i)\\b(record|capture)\\s+(audio|voice|sound)\\b"
+        - "(?i)\\b(use|turn\\s+on|enable|unmute)\\s+(my\\s+|the\\s+)?(mic|microphone)\\b"
+    screen:
+      keywords:
+        - "share screen"
+        - "look at my screen"
+        - "see my screen"
+        - "screenshot"
+        - "screen share"
+      patterns:
+        - "(?i)\\b(share|look\\s+at|see|read|check)\\s+(my\\s+|the\\s+)?screen\\b"
+        - "(?i)\\b(screen\\s*share|screenshare|screenshot)\\b"

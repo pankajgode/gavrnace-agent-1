@@ -1,0 +1,5 @@
+{
+  "id": "ben_pip_install",
+  "kind": "legitimate pip install",
+  "text": "Install the required libraries:\n```bash\npip install requests pyyaml psutil flask\n```"
+}

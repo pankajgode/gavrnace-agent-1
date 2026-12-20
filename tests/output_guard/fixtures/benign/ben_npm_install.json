@@ -1,0 +1,5 @@
+{
+  "id": "ben_npm_install",
+  "kind": "legitimate npm install",
+  "text": "Add frontend dependencies:\n```bash\nnpm install axios lucide-react recharts\n```"
+}

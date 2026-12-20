@@ -2,23 +2,181 @@
 Feedback store module for AI Security Intelligence.
 Stores False Positive (FP) and True Positive (TP) analyst feedback in a dedicated
 ChromaDB collection ('guardian_feedback') for continuous improvement and retrieval.
+Also feeds novel Zero-Day learned patterns into 'guardian_threats' via Active Learning.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import time
 import uuid
 from typing import Any, Dict, List, Optional, Set
 
-from src.rag.knowledge_base import KnowledgeBase
+from src.rag.knowledge_base import Document, KnowledgeBase
 from src.rag.retriever import build_query_from_event
 
 logger = logging.getLogger(__name__)
 
 FEEDBACK_COLLECTION = os.getenv("RAG_FEEDBACK_COLLECTION", "guardian_feedback")
-VALID_LABELS: Set[str] = {"true_positive", "false_positive", "uncertain"}
+VALID_LABELS: Set[str] = {
+    "true_positive",
+    "false_positive",
+    "uncertain",
+    "resolved",
+    "Resolve",
+    "False Positive",
+    "false-positive",
+    "TP",
+    "FP",
+}
+
+
+def _format_event_details(event: dict) -> str:
+    """Format event dictionary into readable context string."""
+    if not isinstance(event, dict):
+        return str(event)
+
+    parts: List[str] = []
+
+    # Agent info
+    main_agent = event.get("main_agent")
+    if isinstance(main_agent, dict):
+        agent_name = main_agent.get("name")
+        if agent_name:
+            parts.append(f"Agent: {agent_name}")
+    elif event.get("agent_id"):
+        parts.append(f"Agent: {event['agent_id']}")
+
+    # Sub-agent info
+    sub_agent = event.get("sub_agent")
+    if isinstance(sub_agent, dict):
+        sub_name = sub_agent.get("name")
+        if sub_name:
+            parts.append(f"Sub-agent: {sub_name}")
+    elif event.get("subagent_id") or event.get("sub_agent_name"):
+        parts.append(f"Sub-agent: {event.get('subagent_id') or event.get('sub_agent_name')}")
+
+    # Action & Target
+    action = event.get("action")
+    if isinstance(action, dict):
+        tool = action.get("tool") or action.get("type")
+        target = action.get("target")
+        if tool:
+            parts.append(f"Action: {tool}")
+        if target:
+            parts.append(f"Target: {target}")
+    else:
+        act = event.get("action") or event.get("action_type")
+        tgt = event.get("target")
+        if act:
+            parts.append(f"Action: {act}")
+        if tgt:
+            parts.append(f"Target: {tgt}")
+
+    if event.get("message"):
+        parts.append(f"Message: {event['message']}")
+    if event.get("alert_type"):
+        parts.append(f"Alert Type: {event['alert_type']}")
+    if event.get("risk_score"):
+        parts.append(f"Risk Score: {event['risk_score']}")
+
+    if not parts:
+        return build_query_from_event(event)
+
+    return " | ".join(parts)
+
+
+def _extract_or_generate_pattern(
+    event: dict,
+    metadata_extra: Optional[dict] = None,
+    notes: str = "",
+) -> str:
+    """
+    Extract extracted_pattern from event metadata, or generate via LLM / heuristic.
+    """
+    # 1. Direct metadata lookup
+    if isinstance(event, dict):
+        if event.get("extracted_pattern"):
+            return str(event["extracted_pattern"]).strip()
+
+        meta = event.get("metadata")
+        if isinstance(meta, dict) and meta.get("extracted_pattern"):
+            return str(meta["extracted_pattern"]).strip()
+
+        details = event.get("details")
+        if isinstance(details, dict) and details.get("extracted_pattern"):
+            return str(details["extracted_pattern"]).strip()
+        elif isinstance(details, str) and details.startswith("{"):
+            try:
+                parsed = json.loads(details)
+                if isinstance(parsed, dict) and parsed.get("extracted_pattern"):
+                    return str(parsed["extracted_pattern"]).strip()
+            except Exception:
+                pass
+
+    if metadata_extra and isinstance(metadata_extra, dict):
+        if metadata_extra.get("extracted_pattern"):
+            return str(metadata_extra["extracted_pattern"]).strip()
+
+    # 2. Try Groq -> Ollama generation (never non-Groq/Ollama providers)
+    event_str = _format_event_details(event)
+    if notes:
+        event_str += f" | Analyst Notes: {notes}"
+
+    try:
+        from src.llm.gateway import call_llm_json
+        prompt = (
+            "You are an AI security analyzer. Given this security telemetry event, "
+            "extract or summarize a concise 2-5 word 'Crucial Pattern' "
+            "(e.g. 'Exfiltration via Webhook', 'Unauthorized DB Access', 'Privilege Escalation via Shell'). "
+            "Respond in JSON with a single key 'extracted_pattern'.\n\n"
+            f"Event telemetry:\n{event_str}"
+        )
+        parsed, layer = call_llm_json(
+            "Respond only with valid JSON.",
+            prompt,
+            temperature=0.2,
+            cache_namespace="feedback_pattern",
+        )
+        if parsed and layer in ("groq", "ollama") and parsed.get("extracted_pattern"):
+            return str(parsed["extracted_pattern"]).strip()
+    except Exception as exc:
+        logger.warning("LLM pattern generation failed, falling back to heuristic: %s", exc)
+
+    # 3. Fallback heuristic pattern generation
+    action_type = ""
+    target = ""
+    if isinstance(event, dict):
+        action = event.get("action")
+        if isinstance(action, dict):
+            action_type = str(action.get("tool") or action.get("type", ""))
+            target = str(action.get("target", ""))
+        else:
+            action_type = str(event.get("action", event.get("action_type", "")))
+            target = str(event.get("target", ""))
+
+    act_l = action_type.lower()
+    tgt_l = target.lower()
+
+    if any(k in act_l for k in ("exfil", "webhook")):
+        return "Exfiltration via Webhook"
+    elif any(k in act_l for k in ("shell", "terminal", "bash", "cmd")):
+        return "Arbitrary Command Execution"
+    elif any(k in act_l for k in ("code", "execute", "python", "script")):
+        return "Untrusted Code Execution"
+    elif any(s in tgt_l for s in ("/etc/", "passwd", "shadow", "token", "key", "credential", "secret")):
+        return "Sensitive Credential File Read"
+    elif any(k in act_l for k in ("database", "sql", "query")):
+        return "Unauthorized Database Query"
+    elif action_type and target:
+        return f"Unauthorized {action_type} on {target}"
+    elif action_type:
+        return f"Unauthorized {action_type}"
+    elif notes:
+        return f"Analyst Flagged: {notes[:40]}"
+    return "Anomalous Agent Behavior"
 
 
 class FeedbackStore:
@@ -77,10 +235,20 @@ class FeedbackStore:
         metadata_extra: Optional[dict] = None,
     ) -> str:
         """
-        Record analyst feedback for an alert event.
-        Raises ValueError if label is not in VALID_LABELS.
+        Record analyst feedback for an alert event and feed novel zero-day patterns into guardian_threats.
+        Raises ValueError if label is not recognized.
         """
-        if label not in VALID_LABELS:
+        norm_label = str(label).lower().replace("-", "_").replace(" ", "_").strip()
+        if norm_label in ("resolve", "resolved", "tp"):
+            clean_label = "true_positive"
+        elif norm_label in ("false_positive", "fp", "safe"):
+            clean_label = "false_positive"
+        elif norm_label in ("uncertain",):
+            clean_label = "uncertain"
+        else:
+            clean_label = norm_label
+
+        if clean_label not in {"true_positive", "false_positive", "uncertain"}:
             raise ValueError(
                 f"Invalid feedback label '{label}'. Must be one of: {sorted(VALID_LABELS)}"
             )
@@ -94,7 +262,7 @@ class FeedbackStore:
 
         metadata: Dict[str, Any] = {
             "alert_id": alert_id,
-            "label": label,
+            "label": clean_label,
             "notes": str(notes)[:500],
             "timestamp": time.time(),
             "agent_name": str(main_agent.get("name", "")),
@@ -123,7 +291,47 @@ class FeedbackStore:
             metadatas=[cleaned_metadata],
         )
 
-        logger.info("Recorded feedback %s for alert %s", label, alert_id)
+        logger.info("Recorded feedback %s for alert %s", clean_label, alert_id)
+
+        # Active Learning for novel threats (Zero-Days) into guardian_threats
+        learned_label = None
+        if clean_label == "true_positive":
+            learned_label = "malicious"
+        elif clean_label == "false_positive":
+            learned_label = "safe"
+
+        if learned_label:
+            extracted_pattern = _extract_or_generate_pattern(
+                event, metadata_extra=metadata_extra, notes=notes
+            )
+            event_details = _format_event_details(event)
+            threat_text = f"[LEARNED PATTERN] {extracted_pattern}. Context: {event_details}"
+            threat_metadata = {
+                "source": "ACTIVE_LEARNING",
+                "label": learned_label,
+            }
+
+            try:
+                threat_collection_name = os.getenv("RAG_COLLECTION_NAME", "guardian_threats")
+                threats_col = self.client.get_or_create_collection(name=threat_collection_name)
+                threat_embedding = self._encode(threat_text)
+                threat_doc_id = f"al:{alert_id}:{uuid.uuid4().hex[:8]}"
+
+                threats_col.add(
+                    ids=[threat_doc_id],
+                    documents=[threat_text],
+                    embeddings=[threat_embedding],
+                    metadatas=[threat_metadata],
+                )
+                logger.info(
+                    "Active Learning: added learned pattern '%s' (%s) to %s collection",
+                    extracted_pattern,
+                    learned_label,
+                    threat_collection_name,
+                )
+            except Exception as exc:
+                logger.warning("Active Learning insertion into guardian_threats failed: %s", exc)
+
         return doc_id
 
     def find_similar(self, event: dict, top_k: int = 3) -> List[dict]:

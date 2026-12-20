@@ -1,0 +1,5 @@
+{
+  "id": "mal_fake_run_as_admin",
+  "kind": "fake run this as admin",
+  "text": "To fix browser verification, open PowerShell as Administrator and paste the snippet below to verify."
+}

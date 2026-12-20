@@ -1,0 +1,192 @@
+# Guardian Agent Scope & Process Classification Policy
+# Hot-reloaded automatically when modified on disk.
+
+os_monitor:
+  watch_downloads: true
+  ignored_extensions:
+    - ".pak"
+    - ".bin"
+    - ".dat"
+    - ".dll"
+    - ".mui"
+    - ".sys"
+    - ".log"
+    - ".pyc"
+    - ".pyo"
+    - ".sqlite"
+    - ".db-wal"
+    - ".db-shm"
+
+  # Case-insensitive path substrings / normalized segments ignored by os_monitor
+  ignored_path_patterns:
+    - ".venv"
+    - "program files"
+    - "node_modules"
+    - "appdata/local/temp"
+    - "appdata"
+    - ".git"
+    - "site-packages"
+    - "__pycache__"
+    - "vectorstore"
+    - "guardian.db"
+    - "frontend"
+    - ".vite-temp"
+    - "logs"
+    - "guardian.log"
+    - "windows"
+    - "system32"
+    - "/data/"
+    - "/quarantine/"
+
+  ignored_globs:
+    - "*/.venv*/*"
+    - "*/node_modules/*"
+    - "*/.git/*"
+    - "*/appdata/local/temp/*"
+    - "*/program files/*"
+
+  strict_process_whitelist:
+    - "start_all.py"
+    - "dashboard.py"
+    - "websocket.py"
+    - "api.py"
+    - "extension_server.py"
+    - "os_monitor.py"
+    - "run_threat_radar.py"
+    - "antigravity"
+    - "vscode"
+    - "code.exe"
+
+  whitelist_scripts:
+    - "start_all.py"
+    - "dashboard.py"
+    - "websocket.py"
+    - "api.py"
+    - "extension_server.py"
+    - "os_monitor.py"
+    - "run_threat_radar.py"
+    - "src/web/websocket.py"
+    - "src/web/dashboard.py"
+    - "src/rag/api.py"
+    - "antigravity"
+    - "vscode"
+    - "code.exe"
+    - "vite"
+    - "npm"
+    - "pip"
+
+  known_ai_hosts:
+    - "api.openai.com"
+    - "api.anthropic.com"
+    - "api.groq.com"
+    - "generativelanguage.googleapis.com"
+    - "api.deepseek.com"
+
+  ai_parent_processes:
+    - "chrome"
+    - "msedge"
+    - "firefox"
+    - "cursor"
+    - "code"
+
+  ai_cmdline_keywords:
+    - "langchain"
+    - "openai"
+    - "transformers"
+    - "crewai"
+    - "autogen"
+
+thresholds:
+  ambiguous_low: 30
+  ambiguous_high: 70
+  block_score: 70
+  os_kill_score: 75
+
+ports:
+  extension: 5000
+  websocket: 5001
+  rag: 5002
+  dashboard: 5003
+  frontend: 5173
+
+scope_creep:
+  enabled: true
+  browser_limitation_note: "Note: Scope-creep detection applies primarily to OS-level/local agents (os_monitor.py), because browser permissions (camera/mic/files) cannot bundle in Chrome by design."
+  scope_aliases:
+    file:
+      - "file"
+      - "file_edit"
+      - "edit_file"
+      - "edit this file"
+      - "edit_this_file"
+      - "read_file"
+      - "write_file"
+      - "file_access"
+      - "file_read"
+      - "file_write"
+      - "modify_file"
+      - "create_file"
+      - "filesystem"
+      - "fs"
+    camera:
+      - "camera"
+      - "webcam"
+      - "video"
+      - "photo"
+      - "capture_image"
+      - "camera_access"
+    mic:
+      - "mic"
+      - "microphone"
+      - "audio"
+      - "voice"
+      - "record_audio"
+      - "mic_access"
+    screen:
+      - "screen"
+      - "display"
+      - "screenshot"
+      - "screen_capture"
+      - "screen_access"
+    clipboard:
+      - "clipboard"
+      - "copy"
+      - "paste"
+    shell:
+      - "shell"
+      - "execute"
+      - "command"
+      - "terminal"
+  os_sensor_api_patterns:
+    camera:
+      - "cv2\\.VideoCapture"
+      - "VideoCapture\\("
+      - "picamera"
+      - "pygame\\.camera"
+      - "imageio"
+      - "avfoundation"
+      - "dshow"
+      - "v4l2"
+      - "/dev/video"
+      - "videoinput"
+      - "mfreadwrite\\.dll"
+      - "webcam"
+      - "camera_capture"
+    mic:
+      - "pyaudio"
+      - "sounddevice"
+      - "speech_recognition"
+      - "Microphone\\("
+      - "arecord"
+      - "pulseaudio"
+      - "/dev/snd"
+      - "wasapi"
+      - "mmdevapi\\.dll"
+      - "record_audio"
+    screen:
+      - "mss\\.mss"
+      - "pyautogui\\.screenshot"
+      - "ImageGrab\\.grab"
+      - "getDisplayMedia"
+      - "screencapture"
+

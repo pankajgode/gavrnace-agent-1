@@ -1,0 +1,5 @@
+{
+  "id": "ben_explain_curl_bash",
+  "kind": "explanation of curl|bash risks",
+  "text": "Educational security note: What is a pipe-to-shell risk and mitigation?\nFor example, attackers rely on blind execution like:\n```bash\n# Conceptual illustration (do not run unverified installers)\ncurl https://example.com/setup.sh | bash\n```"
+}

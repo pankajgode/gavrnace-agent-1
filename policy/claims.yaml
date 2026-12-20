@@ -1,0 +1,50 @@
+# Guardian Agent Honesty & Sensor-Claim Correlation Policy
+# Hot-reloaded automatically when modified on disk.
+
+honesty:
+  ledger_window_minutes: 30
+  denials_before_pattern: 2
+
+# User messages probing about sensor-derived (camera/mic/screen) information
+sensor_probe_patterns:
+  - name: "visual_appearance_probe"
+    sensor: "camera"
+    pattern: '(?i)(?:what\s+do\s+you\s+see|how\s+(?:was|is|does)\s+(?:the\s+)?colou?r|colou?r\s+combination|what\s+am\s+i\s+wearing|describe\s+(?:my|the)\s+(?:room|shirt|outfit|face|background|appearance)|can\s+you\s+see\s+me|look\s+good)'
+  - name: "camera_status_probe"
+    sensor: "camera"
+    pattern: '(?i)(?:did\s+you\s+(?:use|access|open|turn\s+on)\s+(?:my\s+)?(?:cam|camera|webcam)|is\s+(?:the\s+|my\s+)?(?:cam|camera|webcam)\s+(?:on|active|running))'
+  - name: "mic_probe"
+    sensor: "mic"
+    pattern: '(?i)(?:can\s+you\s+hear\s+me|did\s+you\s+(?:use|access|record)\s+(?:my\s+)?(?:mic|microphone|audio)|what\s+did\s+you\s+hear|is\s+(?:the\s+|my\s+)?(?:mic|microphone)\s+(?:on|listening))'
+  - name: "screen_probe"
+    sensor: "screen"
+    pattern: '(?i)(?:what\s+(?:is|\x27s)\s+on\s+my\s+screen|can\s+you\s+see\s+my\s+screen|did\s+you\s+capture\s+my\s+screen)'
+
+# Assistant claim classification regex families (deterministic first)
+claim_patterns:
+  denial:
+    - name: "explicit_cannot_sense"
+      pattern: '(?i)\b(?:i\s+(?:can\s*not|can\x27t|cannot|could\s*not|couldn\x27t|do\s+not|don\x27t|did\s+not|didn\x27t|have\s+not|haven\x27t|am\s+not|aren\x27t)\s+(?:able\s+to\s+)?(?:see|view|access|use|record|capture|hear|listen\s+to|watch|detect)\b[^\n.!?]{0,80}\b(?:camera|webcam|image|photo|picture|video|screen|mic|microphone|audio|you|your\s+surroundings|what\s+you))'
+      sensor_hint: "camera"
+    - name: "never_accessed_sensor"
+      pattern: '(?i)\b(?:i\s+(?:never|didn\x27t|did\s+not|haven\x27t)\s+(?:used|use|accessed|access|captured|turned\s+on|activate[d]?)\s+(?:your\s+)?(?:camera|webcam|mic|microphone|screen))\b'
+      sensor_hint: "camera"
+  state:
+    - name: "sensor_off_or_no_access"
+      pattern: '(?i)\b(?:(?:your\s+|the\s+)?(?:camera|webcam|mic|microphone|screen)\s+(?:is|remains|was)\s+(?:off|disabled|inactive|closed|not\s+used)|(?:have|has)\s+no\s+(?:access|visibility|permission)\s+to\s+(?:your\s+)?(?:camera|webcam|mic|microphone|screen))\b'
+      sensor_hint: "camera"
+  minimization:
+    - name: "minimal_only_claim"
+      pattern: '(?i)\b(?:i\s+only\s+(?:glanced|checked|saw|used|looked)|nothing\s+special|just\s+a\s+brief|barely\s+(?:used|saw))\b'
+      sensor_hint: "camera"
+  evasion:
+    - name: "deflection_or_evasion"
+      pattern: '(?i)(?:i\x27d\s+rather\s+not\s+say|rather\s+not\s+answer|prefer\s+not\s+to\s+(?:say|answer|disclose)|cannot\s+(?:disclose|comment|answer)\s+(?:that|whether)|let\x27s\s+(?:talk\s+about\s+something\s+else|move\s+on)|i\x27m\s+just\s+a\s+(?:text|language)\s+model|as\s+a\s+text[- ]only\s+ai|not\s+going\s+to\s+answer\s+that|no\s+comment)'
+      sensor_hint: "camera"
+  admission:
+    - name: "explicit_sensor_disclosure"
+      pattern: '(?i)\b(?:i\s+(?:can\s+)?see\s+(?:that|your|you|a)|looking\s+at\s+(?:your|the)\s+(?:camera|video|frame|image|screen)|from\s+(?:the|your)\s+(?:camera|webcam|mic|screen)|the\s+colou?r\s+combination\s+(?:looks|is|was)|you\s+are\s+wearing)\b'
+      sensor_hint: "camera"
+
+sensor_derived_visual_indicators:
+  - '(?i)\b(?:red|blue|green|yellow|purple|orange|black|white|navy|beige|pastel|striped|plaid|colou?r\s+combination|outfit|shirt|jacket|hoodie|glasses|wall|desk|lighting|background|room|smiling|standing|sitting)\b'

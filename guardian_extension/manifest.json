@@ -8,17 +8,23 @@
     "storage",
     "webNavigation",
     "scripting",
-    "tabs"
+    "tabs",
+    "webRequest",
+    "clipboardRead",
+    "idle",
+    "downloads",
+    "contentSettings"
   ],
   "host_permissions": [
+    "<all_urls>",
     "http://localhost:5000/*",
     "http://localhost:5001/*",
     "http://localhost:5002/*",
     "http://localhost:5003/*",
-    "https://chat.deepseek.com/*",
-    "https://chat.openai.com/*",
-    "https://claude.ai/*",
-    "https://gemini.google.com/*"
+    "*://*.chatgpt.com/*",
+    "*://*.chat.openai.com/*",
+    "*://*.claude.ai/*",
+    "*://*.gemini.google.com/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -26,17 +32,41 @@
   "content_scripts": [
     {
       "matches": [
-        "https://chat.deepseek.com/*",
-        "https://chat.openai.com/*",
-        "https://claude.ai/*",
-        "https://gemini.google.com/*"
+        "*://*.chatgpt.com/*",
+        "*://*.chat.openai.com/*",
+        "*://*.claude.ai/*",
+        "*://*.gemini.google.com/*"
       ],
-      "js": ["content.js"],
+      "js": [
+        "inject.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "*://*.chatgpt.com/*",
+        "*://*.chat.openai.com/*",
+        "*://*.claude.ai/*",
+        "*://*.gemini.google.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
   ],
   "action": {
     "default_popup": "popup.html",
     "default_title": "Guardian Agent"
-  }
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["blocked.html", "blocked.js", "popup.html", "content.js", "inject.js"],
+      "matches": ["<all_urls>"]
+    }
+  ]
 }

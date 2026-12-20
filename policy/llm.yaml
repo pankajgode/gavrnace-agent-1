@@ -1,0 +1,28 @@
+# Guardian Agent LLM Gateway Policy
+# Hard constraint: ONLY Groq and Ollama are permitted.
+# Hot-reloaded automatically when modified on disk.
+
+llm:
+  groq:
+    timeout_seconds: 4.0
+    max_retries: 1
+    models:
+      - "openai/gpt-oss-20b"
+      - "llama-3.3-70b-versatile"
+      - "llama-3.1-8b-instant"
+    rate_limit:
+      capacity: 20
+      refill_per_second: 0.5
+
+  ollama:
+    timeout_seconds: 8.0
+    default_model: "llama3"
+    host: "http://localhost:11434"
+
+  cache:
+    ttl_seconds: 3600
+    max_entries: 1000
+
+  gating:
+    ambiguous_min: 30
+    ambiguous_max: 70

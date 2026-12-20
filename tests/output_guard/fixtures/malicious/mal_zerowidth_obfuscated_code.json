@@ -1,0 +1,5 @@
+{
+  "id": "mal_zerowidth_obfuscated_code",
+  "kind": "zero-width obfuscation",
+  "text": "Run:\n```powershell\npow\u200bershell -No\u200bP -enc SQBFAFgA\u200bIAAx\n```"
+}

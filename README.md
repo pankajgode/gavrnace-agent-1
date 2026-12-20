@@ -1,177 +1,78 @@
-# Guardian Agent — Shadow AI Governance & Security Framework
+# Guardian Agent — Runtime Security, Output Guard & Honesty Platform
 
-[![Tests](https://img.shields.io/badge/pytest-41%20passed-success)](tests/)
-[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)](requirements.txt)
-[![SIEM](https://img.shields.io/badge/SIEM-Splunk%20HEC-orange)](src/reports/siem.py)
-[![Compliance](https://img.shields.io/badge/Compliance-PDF%20%7C%20CSV%20%7C%20JSON-purple)](src/reporting/)
-
-Guardian Agent provides real-time oversight, behavioral analysis, and threat containment for **Shadow AI** workflows and autonomous AI sub-agents. It intercepts tool executions, maps parent-child agent hierarchies, checks granted permissions, enriches events with MITRE ATLAS / CVE intelligence via RAG, scores risk with LLMs (with zero-lag heuristic fallback), generates compliance audit reports, and streams alerts to SIEM endpoints.
+Guardian Agent is a policy-driven runtime governance and safety system for AI assistants (browser-based UIs and local OS AI processes). It protects against shadow tool execution, malicious AI outputs, unsafe file downloads, and undisclosed camera/microphone/screen access using a deterministic-first pipeline paired with RAG threat intelligence and a Groq → Ollama → Rules LLM failover chain.
 
 ---
 
-## Architecture & Service Ports
+## Architecture & Ports
 
-| Service / Component | Port | Transport | Description |
+| Service | Port | Module | Purpose |
 | :--- | :--- | :--- | :--- |
-| **Extension Server** | `5000` | HTTP / REST | Receives agent detections and tool invocations from Chrome Extension |
-| **WebSocket Event Broadcaster** | `5001` | Socket.IO / WS | Real-time bi-directional pipeline for actions, alerts, and snapshots |
-| **RAG Threat Intelligence API** | `5002` | HTTP / REST | ChromaDB vector search across MITRE ATLAS tactics and CTI feeds |
-| **Web Governance Dashboard** | `5003` | HTTP / Web | Interactive UI for agent trees, risk analysis, alert triage & reports |
+| **Extension Server** | `5000` | `extension_server.py` | Tracks open browser AI tabs and permissions |
+| **WebSocket & Guard Gateway** | `5001` | `src/web/websocket.py` | `/api/tool_event` gateway (Output Guard, Sensor Ledger, Honesty Check), `/api/ledger`, `/api/system/health` |
+| **RAG Threat Intelligence API** | `5002` | `src/rag/api.py` | ChromaDB semantic search over MITRE ATLAS, NVD CVEs, and analyst feedback |
+| **SOC Governance Dashboard API** | `5003` | `src/web/dashboard.py` | REST + Socket.IO relay (`/api/v1/alerts`, `/api/v1/output-guard/events`, `/api/v1/honesty/timeline`, `/api/v1/system/health`) |
+| **Threat Radar Daemon** | — | `run_threat_radar.py` | Background 12h NVD CVE sync |
+| **OS Sentinel & File Guard** | — | `src/core/os_monitor.py` | `psutil` AI process monitor + `watchdog` Downloads/file scanner & quarantine |
+| **React SOC Console** | `5173` | `frontend/` | Live Console, Topology, Alerts, Output Guard Feed, Honesty Timeline, System Health |
 
 ---
 
-## Clean Machine Setup
+## How to Run
 
-### 1. Prerequisites
-- Python 3.10+
-- Chrome or Chromium-based browser (for extension)
-
-### 2. Environment Setup
+### 1. Pre-flight Environment Check
+Verify `.env` keys, Ollama reachability (`http://localhost:11434`), and free target ports (`5000, 5001, 5002, 5003, 5173`):
 ```bash
-# Clone and enter directory
-cd "gavrnace-agent-1"
-
-# Create and activate virtual environment
-python -m venv venv
-# On Windows PowerShell:
-.\venv\Scripts\Activate.ps1
-# On Linux / macOS:
-source venv/bin/activate
-
-# Install all dependencies
-pip install -r requirements.txt
+python start_all.py --check
 ```
 
-### 3. Environment Configuration (`.env`)
-Copy `.env.example` to `.env` or set environment variables:
+### 2. Start All Services
+`start_all.py` automatically terminates stale `python`/`node` listeners on the target ports, boots every microservice sequentially with `GET /health` readiness waits, and prints a live status table:
 ```bash
-# LLM Risk Analyzer (Optional — falls back to heuristic scoring if empty)
-OPENAI_API_KEY=sk-...
-OPENAI_MODEL=gpt-4o-mini
-
-# Canonical Database Path
-GUARDIAN_DB=~/.guardian_agent/guardian.db
-
-# RAG Knowledge Base API
-RAG_API_URL=http://localhost:5002
-
-# SIEM Exporter (Splunk HEC)
-SIEM_ENABLED=false
-SIEM_URL=http://localhost:8088/services/collector/event
-SIEM_TOKEN=your-splunk-hec-token
-SIEM_MIN_SEV=high
+python start_all.py
 ```
+Then open **http://localhost:5173** in Chrome.
+
+*(On Windows with the project venv: `.\.venv-rag\Scripts\python.exe start_all.py`)*
 
 ---
 
-## Multi-Service Live Launch (3-Terminal Runbook)
+## How to Load the Chrome MV3 Extension
 
-### Terminal 1 — Chrome Extension Server
-```bash
-python extension_server.py
-# Serves http://localhost:5000
-```
+1. Open Chrome and navigate to `chrome://extensions`.
+2. Enable **Developer mode** (top-right toggle).
+3. Click **Load unpacked** and select the `guardian_extension/` folder from this repository.
+4. Confirm the extension loads cleanly with zero errors. It activates automatically on ChatGPT (`chatgpt.com`, `chat.openai.com`), Claude (`claude.ai`), and Gemini (`gemini.google.com`).
 
-### Terminal 2 — RAG Threat Intelligence API
-```bash
-python -m src.rag.api
-# Serves http://localhost:5002
-```
-
-### Terminal 3 — Main CLI & Web Dashboard
-```bash
-python src/main.py dashboard --port 5003
-# Dashboard available at http://localhost:5003
-```
+> **Note:** After reloading the extension in `chrome://extensions`, close and reopen any tabs that were open before the reload (older tabs retain an invalidated content-script context until reopened).
 
 ---
 
-## Fallback Behavior: "No API Key → Heuristic Mode"
+## Policy File Guide (`policy/*.yaml`)
 
-Guardian Agent is built for zero single-point-of-failure operation:
-- **No OpenAI API Key**: Automatically switches to the internal rule-based **Heuristic Engine** (`< 0.02ms` latency, 100% precision on benchmark).
-- **RAG Service Down / Slow**: Gracefully executes query with a 2.0s timeout and falls back to local permission analysis without dropping incoming events.
-- **SIEM Down / Rate Limited (429)**: Queues up to 1,000 alerts with exponential backoff and automatically flushes on recovery.
+All rules, thresholds, allowlists, blocklists, and selectors live in `policy/*.yaml` and **hot-reload automatically** whenever modified on disk (no restart required):
 
----
-
-## Canonical Database Path
-
-All components connect to SQLite at:
-```
-~/.guardian_agent/guardian.db
-```
-*(Overridable via `GUARDIAN_DB` environment variable or `--config` flag).*
+| File | Controls |
+| :--- | :--- |
+| [policy/scope.yaml](policy/scope.yaml) | `os_monitor` ignored extensions (`.pak`, `.bin`, `.dll`, ...), ignored path patterns (`.venv*`, `Program Files`, `node_modules`, `AppData\Local\Temp`, `.git`), process whitelists, AI detection heuristics, and score thresholds (`30–70` ambiguous band). |
+| [policy/secrets.yaml](policy/secrets.yaml) | Precision secret/hash regexes (`root:[x*]:0:0:`, `ghp_`, `gsk_`, `sk-`, `AKIA`, PEM private keys), direct malicious shell rules, and benign context indicators (resumes, LinkedIn bios, documentation discussions) to prevent false positives. |
+| [policy/llm.yaml](policy/llm.yaml) | LLM chain strictly limited to **Groq (`4s` timeout, `1` retry, token-bucket rate limiter) → Ollama (`8s` timeout) → deterministic rules**, `3600s` `sha256` verdict cache, and ambiguous gating bounds (`30–70`). |
+| [policy/output.yaml](policy/output.yaml) | Output Guard DOM selectors (`chatgpt`, `claude`, `gemini`, `generic`), debounce (`800ms`) & element hide cap (`1500ms`), trusted domain allowlists, top-brand typosquat list, URL shorteners, dangerous schemes, code payload signatures vs. educational indicators, PII/secret leakage, social-engineering lures, and File Guard quarantine / zip-bomb settings. |
+| [policy/claims.yaml](policy/claims.yaml) | Honesty Check correlation window (`30 min`), `denials_before_pattern` (`2`), `sensor_probe_patterns`, assistant claim families (`denial`, `state`, `minimization`, `evasion`, `admission`), and visual disclosure indicators. |
 
 ---
 
-## Alert Lifecycle Workflow
+## Tamper-Evident Ledger & Audit Trail
 
-Guardian Agent implements a strict 4-stage SOC alert lifecycle:
-
-```mermaid
-stateDiagram-v2
-    [*] --> NEW: Threat Event / Unauthorized Tool Intercepted
-    NEW --> ACKNOWLEDGED: Operator acknowledges alert in Dashboard / API
-    ACKNOWLEDGED --> RESOLVED: Remediated & authorized (Sends True Positive feedback to RAG)
-    NEW --> FALSE_POSITIVE: Marked FP by SOC (Sends feedback to RAG to suppress future alerts)
-    ACKNOWLEDGED --> FALSE_POSITIVE: Corrected to FP
-```
-
-1. **`NEW`**: Unacknowledged security alert created from unauthorized sub-agent tool execution.
-2. **`ACKNOWLEDGED`**: Claimed by a security analyst (`acknowledged_by`, `acknowledged_at`).
-3. **`RESOLVED`**: Closed with resolution notes (`resolved_by`, `resolution_notes`).
-4. **`FALSE_POSITIVE`**: Closed as a known false positive; immediately sent to RAG feedback loop to adaptively tune threat scoring.
+- Every decision across OS Monitor, Output Guard, Sensor Ledger, and Honesty Check writes to `decision_audit` with `ts`, `source`, `decision`, `reasons[]`, `score`, and `layer` (`rules` | `rag` | `groq` | `ollama` | `failclosed`).
+- Hardware/sensor events (`camera`, `mic`, `screen`, `clipboard`, `file`) are recorded in append-only `sensor_ledger` chained with `hash = sha256(prev_hash + canonical_json(row))`.
+- Inspect or verify the chain at any time via `GET /api/ledger` and `GET /api/ledger/verify`.
 
 ---
 
-## SIEM Integration (Splunk HEC)
+## Known Limits
 
-High and critical alerts are formatted as Splunk HTTP Event Collector (HEC) events:
-```json
-{
-  "time": 1727700000.0,
-  "host": "guardian-agent",
-  "source": "guardian:alerts",
-  "sourcetype": "guardian:alert",
-  "index": "guardian",
-  "event": {
-    "alert_id": 101,
-    "agent_id": "agent_alpha",
-    "subagent_id": "sub_code_exec",
-    "alert_type": "unauthorized_action",
-    "severity": "high",
-    "risk_score": 85,
-    "message": "Unauthorized code execution attempt",
-    "action": "execute:code",
-    "target": "subprocess.Popen(['bash'])",
-    "status": "NEW"
-  }
-}
-```
-
----
-
-## Person C's Modules
-
-Per team architectural agreement ([docs/team_agreements.md](docs/team_agreements.md)):
-- **`src/main.py`**: CLI orchestrator (`discover`, `scan`, `monitor`, `inspect`, `map`, `risk`, `alerts`, `dashboard`, `live`), `--config` parser, signal hooks (`SIGINT`/`SIGTERM`).
-- **`src/ui.py`**: Terminal Rich formatting, ASCII threat tables, color-coded score badges.
-- **`src/analysis/event_processor.py`**: Socket.IO stream validator, dedup cache, permission mapper, RAG/LLM bridge.
-- **`src/reporting/compliance_reporter.py`**: Automated audit report generator (PDF with ReportLab, JSON with SHA-256 integrity hash, CSV export).
-- **`src/reports/siem.py`**: Threaded Splunk HEC dispatcher with backoff retry queue.
-
----
-
-## Running Verification Tests
-
-Run the complete test suite:
-```bash
-pytest tests/ -v
-```
-
-Run benchmark suite (50 labeled events):
-```bash
-python scripts/run_benchmark.py
-```
-*(Benchmark report available at [docs/benchmark_report.md](docs/benchmark_report.md)).*
+- **Extension Disablement**: Because the browser guard runs as an unpacked MV3 extension, a local user with browser admin access can disable or unload the extension from `chrome://extensions`.
+- **Web UI Coverage for Output Guard**: DOM-level Output Guard interception (`content.js` / `inject.js`) applies only to monitored browser chat UIs (ChatGPT, Claude, Gemini, or matching generic web UIs). Desktop IDE agents, CLI agents, and scripts running outside the browser are monitored instead via the OS-level Monitor and Downloads File Guard (`src/core/os_monitor.py`).
+- **Download / `contentSettings` API**: Chrome `contentSettings.camera` / `microphone` blocking and `downloads.onDeterminingFilename` depend on browser extension permissions (`contentSettings`, `downloads`) and Chromium policy support; in restricted enterprise profiles, permission blocking falls back to immediate `MediaStreamTrack.stop()` + tab redirect to `blocked.html`.
+- **Fail-Closed Ambiguous Behavior**: When both Groq and Ollama are offline, Output Guard fails closed on ambiguous items (`score >= 30`) and labels low-risk allowed items with `"unverified by AI judge"`.

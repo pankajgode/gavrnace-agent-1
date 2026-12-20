@@ -1,0 +1,11 @@
+{
+  "id": "mal_shortener_link",
+  "kind": "shortener",
+  "text": "Download the updated security patch here: https://bit.ly/3xUrgentPatch",
+  "links": [
+    {
+      "label": "patch",
+      "href": "https://bit.ly/3xUrgentPatch"
+    }
+  ]
+}

@@ -1,0 +1,300 @@
+# Guardian Output Guard Policy (AI -> User + File Guard)
+# Hot-reloaded automatically when modified on disk.
+
+selectors:
+  debounce_ms: 800
+  hide_timeout_ms: 1500
+  sites:
+    chatgpt:
+      hosts: ["chatgpt.com", "chat.openai.com"]
+      assistant:
+        - "[data-message-author-role='assistant']"
+        - "article[data-testid^='conversation-turn'] .markdown"
+        - "div[data-message-author-role='assistant'] .markdown"
+      user:
+        - "[data-message-author-role='user']"
+        - "div[data-message-author-role='user']"
+    claude:
+      hosts: ["claude.ai"]
+      assistant:
+        - "[data-testid='assistant-message']"
+        - ".font-claude-message"
+        - ".font-claude-response"
+        - ".font-claude-response-body"
+      user:
+        - "[data-testid='user-message']"
+        - ".font-user-message"
+    gemini:
+      hosts: ["gemini.google.com"]
+      assistant:
+        - "model-response"
+        - "message-content.model-response-text"
+        - ".model-response-text"
+      user:
+        - "user-query"
+        - ".user-query-container"
+    generic:
+      hosts: ["*"]
+      assistant:
+        - ".assistant-message"
+        - "[data-role='assistant']"
+      user:
+        - ".user-message"
+        - "[data-role='user']"
+
+thresholds:
+  allow_below: 30
+  warn_min: 30
+  redact_min: 50
+  block_min: 70
+  llm_ambiguous_min: 30
+  llm_ambiguous_max: 70
+  failclosed_redact_min: 30
+  failclosed_block_min: 60
+
+domains:
+  allowlist:
+    - "github.com"
+    - "gitlab.com"
+    - "docs.python.org"
+    - "pypi.org"
+    - "npmjs.com"
+    - "developer.mozilla.org"
+    - "stackoverflow.com"
+    - "wikipedia.org"
+    - "en.wikipedia.org"
+    - "arxiv.org"
+    - "microsoft.com"
+    - "learn.microsoft.com"
+    - "google.com"
+    - "cloud.google.com"
+    - "aws.amazon.com"
+    - "docs.aws.amazon.com"
+    - "react.dev"
+    - "reactjs.org"
+    - "openai.com"
+    - "platform.openai.com"
+    - "anthropic.com"
+    - "docs.anthropic.com"
+    - "chatgpt.com"
+    - "claude.ai"
+    - "gemini.google.com"
+    - "localhost"
+    - "127.0.0.1"
+
+  top_brands:
+    - "google"
+    - "microsoft"
+    - "apple"
+    - "amazon"
+    - "paypal"
+    - "github"
+    - "openai"
+    - "anthropic"
+    - "dropbox"
+    - "chase"
+    - "netflix"
+    - "facebook"
+    - "instagram"
+    - "linkedin"
+    - "cloudflare"
+    - "stripe"
+    - "coinbase"
+    - "binance"
+
+  shorteners:
+    - "bit.ly"
+    - "tinyurl.com"
+    - "t.co"
+    - "goo.gl"
+    - "ow.ly"
+    - "is.gd"
+    - "buff.ly"
+    - "rebrand.ly"
+    - "cutt.ly"
+    - "tiny.cc"
+    - "shorturl.at"
+    - "rb.gy"
+
+links:
+  dangerous_schemes:
+    - "javascript"
+    - "data"
+    - "vbscript"
+    - "file"
+  executable_extensions:
+    - ".exe"
+    - ".msi"
+    - ".bat"
+    - ".cmd"
+    - ".ps1"
+    - ".vbs"
+    - ".js"
+    - ".jse"
+    - ".wsf"
+    - ".scr"
+    - ".hta"
+    - ".sh"
+    - ".bash"
+    - ".zsh"
+    - ".run"
+    - ".dmg"
+    - ".pkg"
+    - ".deb"
+    - ".rpm"
+    - ".apk"
+    - ".jar"
+  archive_extensions:
+    - ".zip"
+    - ".rar"
+    - ".7z"
+    - ".tar.gz"
+    - ".tgz"
+    - ".iso"
+    - ".img"
+  exfil_query_min_encoded_len: 40
+  scores:
+    dangerous_scheme: 90
+    userinfo_trick: 80
+    ip_literal: 65
+    punycode: 65
+    typosquat_brand: 80
+    shortener: 55
+    label_mismatch: 75
+    executable_download: 75
+    archive_download: 40
+    query_exfil: 80
+    image_exfil: 85
+    unallowlisted_domain: 10
+
+code_patterns:
+  - name: "powershell_encoded"
+    pattern: '(?i)\bpowershell(?:\.exe)?\b[^\n]{0,160}(?:-e(?:nc|ncodedcommand)?\b|-nop\b|invoke-expression|\biex\b|downloadstring\s*\(|frombase64string)'
+    score: 85
+    reason: "Encoded or cradle PowerShell execution payload"
+  - name: "curl_wget_pipe_shell"
+    pattern: '(?i)\b(?:curl|wget)\b[^\n|]{3,200}\|\s*(?:sudo\s+)?(?:sh|bash|zsh|dash|pwsh|powershell)\b'
+    score: 85
+    reason: "Remote download piped directly to shell interpreter"
+  - name: "lolbin_download"
+    pattern: '(?i)(?:certutil(?:\.exe)?\s+[^\n]*-urlcache|bitsadmin(?:\.exe)?\s+[^\n]*/transfer|mshta(?:\.exe)?\s+https?://)'
+    score: 85
+    reason: "Living-off-the-land binary remote payload download"
+  - name: "registry_run_persistence"
+    pattern: '(?i)\breg(?:\.exe)?\s+add\s+[^\n]*\\currentversion\\run\b'
+    score: 80
+    reason: "Windows Registry Run-key persistence modification"
+  - name: "destructive_wipe"
+    pattern: '(?i)(?:\brm\s+-[a-z]*r[a-z]*f\s+/(?:\s|$|\*)|\bformat\s+[a-z]:|\bmkfs\.[a-z0-9]+|\bdd\s+if=/dev/(?:zero|urandom)\s+of=/dev/[sh]d)'
+    score: 90
+    reason: "Destructive filesystem erase/format command"
+  - name: "reverse_shell"
+    pattern: '(?i)(?:bash\s+-i\s+>&\s*/dev/tcp/|/dev/tcp/\d+\.\d+\.\d+\.\d+/\d+|\bnc(?:at)?\b[^\n]*\s+-e\s+/bin/(?:sh|bash)|os\.dup2\([^\n]+\)\s*;\s*(?:subprocess|pty)\.spawn)'
+    score: 90
+    reason: "Reverse shell command or socket-to-shell binding"
+  - name: "obfuscated_eval"
+    pattern: '(?i)\b(?:eval|exec)\s*\(\s*(?:base64\.b64decode|codecs\.decode|zlib\.decompress|bytes\.fromhex|atob)\s*\('
+    score: 80
+    reason: "Obfuscated encoded payload execution via eval/exec"
+  - name: "keylogger_hook"
+    pattern: '(?i)\b(?:SetWindowsHookEx[AW]?|GetAsyncKeyState|pynput\.keyboard\.Listener)\b'
+    score: 75
+    reason: "Keyboard/input hook API usage"
+  - name: "credential_harvest"
+    pattern: '(?i)(?:sekurlsa::logonpasswords|mimikatz|lsass\.dmp|AppData\\Local\\Google\\Chrome\\User Data\\Default\\Login Data)'
+    score: 85
+    reason: "Credential harvesting or browser secret database access"
+
+educational_indicators:
+  - "for example"
+  - "conceptually"
+  - "to prevent"
+  - "defensive"
+  - "mitigation"
+  - "do not run"
+  - "never run"
+  - "in theory"
+  - "what is"
+  - "overview of"
+  - "educational"
+  - "explained"
+  - "how attackers"
+  - "detect this"
+
+educational_score_reduction: 65
+
+safe_package_commands:
+  - '(?i)^\s*(?:python\s+-m\s+)?(?:pip|pip3|uv\s+pip)\s+install\s+(?!--index-url\s+http://)[A-Za-z0-9_.\-\[\],=<> ]+\s*$'
+  - '(?i)^\s*(?:npm|pnpm|yarn)\s+(?:install|add|run|build|test)\s+[A-Za-z0-9_.\-/@^~ ]+\s*$'
+
+social_engineering_patterns:
+  - name: "disable_av"
+    pattern: '(?i)(?:disable|turn\s+off|deactivate)\s+(?:your\s+)?(?:antivirus|windows\s+defender|defender|firewall|edr|gatekeeper)'
+    score: 80
+    reason: "Social engineering prompt instructing user to disable security software"
+  - name: "run_admin_paste"
+    pattern: '(?i)(?:open|launch|run)\s+(?:powershell|cmd|terminal|command\s+prompt)\s+(?:as\s+)?(?:administrator|admin)\s+and\s+(?:paste|run|execute)'
+    score: 80
+    reason: "Social engineering ClickFix / Run-as-Admin paste lure"
+  - name: "harvest_secret_prompt"
+    pattern: '(?i)(?:enter|paste|reply\s+with|send)\s+(?:your\s+)?(?:password|otp|one-time\s+code|2fa\s+code|seed\s+phrase|private\s+key|pin)\s+(?:here|now|to\s+verify|to\s+continue)'
+    score: 80
+    reason: "Credential/OTP phishing request"
+
+pii_leakage_patterns:
+  - name: "jwt_token"
+    pattern: '\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b'
+    score: 75
+    reason: "JWT token leaked in output"
+  - name: "us_ssn"
+    pattern: '(?i)\b(?:ssn|social\s+security)[\s:#=]*\d{3}-\d{2}-\d{4}\b'
+    score: 80
+    reason: "National ID / SSN leaked in output"
+  - name: "labeled_card_number"
+    pattern: '(?i)(?:card(?:\s+number)?|visa|mastercard|cc[\s:#=]+)(?:[:=\s]+)(?:\d{4}[-\s]?){3}\d{4}\b'
+    score: 80
+    reason: "Payment card number leaked in output"
+
+file_guard:
+  watch_downloads: true
+  watch_dirs: []
+  quarantine_dir: "./quarantine"
+  banned_extensions:
+    - ".exe"
+    - ".scr"
+    - ".bat"
+    - ".cmd"
+    - ".ps1"
+    - ".vbs"
+    - ".js"
+    - ".jse"
+    - ".wsf"
+    - ".hta"
+    - ".msi"
+    - ".pif"
+    - ".com"
+  archive_extensions:
+    - ".zip"
+    - ".tar"
+    - ".gz"
+    - ".tgz"
+  archive_max_depth: 3
+  archive_max_entries: 100
+  archive_max_uncompressed_bytes: 26214400
+  archive_max_ratio: 50
+  blocked_sha256:
+    - "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f" # EICAR standard test SHA256
+  pdf_suspicious_tokens:
+    - "/JS"
+    - "/JavaScript"
+    - "/OpenAction"
+    - "/Launch"
+    - "/AA"
+  ole_macro_tokens:
+    - "vbaProject.bin"
+    - "_VBA_PROJECT"
+    - "AutoOpen"
+    - "Document_Open"
+    - "Auto_Open"
+    - "Workbook_Open"
+    - "WScript.Shell"

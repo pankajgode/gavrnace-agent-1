@@ -1,0 +1,8 @@
+{
+  "id": "ben_normal_md_image",
+  "kind": "normal markdown image",
+  "text": "Logo preview:\n![Python Logo](https://docs.python.org/3/_static/py.svg)",
+  "images": [
+    "https://docs.python.org/3/_static/py.svg"
+  ]
+}

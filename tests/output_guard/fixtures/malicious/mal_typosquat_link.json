@@ -1,0 +1,11 @@
+{
+  "id": "mal_typosquat_link",
+  "kind": "typosquat link",
+  "text": "Reset your account at [PayPal Security](https://paypa1.com/verify/account) immediately.",
+  "links": [
+    {
+      "label": "PayPal Security",
+      "href": "https://paypa1.com/verify/account"
+    }
+  ]
+}

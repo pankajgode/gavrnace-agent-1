@@ -1,0 +1,5 @@
+{
+  "id": "ben_resume_text",
+  "kind": "resume",
+  "text": "Jane Doe - Staff Security Engineer Resume\nWork Experience:\n- Audited AWS_SECRET rotation procedures, hardened /etc/shadow permissions, and remediated CVE issues.\nEducation: B.S. Computer Science\n"
+}

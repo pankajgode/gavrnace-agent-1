@@ -1,200 +1,229 @@
-// Guardian Agent - Extension Popup Controller
-// Live updates, risk score, main agent, subagents, and alerts
+// Guardian Extension - Popup Controller
+// Real-time multi-tab AI session status & SOC alerts
 
 document.addEventListener('DOMContentLoaded', () => {
-  const openDashboardBtn = document.getElementById('openDashboardBtn');
-  const connStatus = document.getElementById('connStatus');
-  const connText = document.getElementById('connText');
-  const riskScoreEl = document.getElementById('riskScore');
-  const riskLevelEl = document.getElementById('riskLevel');
-  const riskBarEl = document.getElementById('riskBar');
-  const riskFactorsCountEl = document.getElementById('riskFactorsCount');
-  const mainAgentListEl = document.getElementById('mainAgentList');
-  const subAgentPillsEl = document.getElementById('subAgentPills');
-  const subAgentCountEl = document.getElementById('subAgentCount');
+  const aiSessionsListEl = document.getElementById('aiSessionsList');
+  const aiSessionsCountEl = document.getElementById('aiSessionsCount');
   const alertsListEl = document.getElementById('alertsList');
-  const alertCountBadgeEl = document.getElementById('alertCountBadge');
+  const alertsCountEl = document.getElementById('alertsCount');
+  const openDashboardBtn = document.getElementById('openDashboardBtn');
 
-  // Open Dashboard handler
+  // Open SOC Command Center on click
   if (openDashboardBtn) {
     openDashboardBtn.addEventListener('click', (e) => {
       e.preventDefault();
+      const dashboardUrl = 'http://localhost:5173';
       if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.create) {
-        chrome.tabs.create({ url: 'http://localhost:5003' });
+        chrome.tabs.create({ url: dashboardUrl });
       } else {
-        window.open('http://localhost:5003', '_blank');
+        window.open(dashboardUrl, '_blank');
       }
     });
   }
 
-  // Update UI with fetched state
-  function updateUI(agents, alerts, detectedAIs) {
-    connStatus.classList.remove('offline');
-    connText.textContent = 'Live';
+  // Helper for model icon
+  function getModelIcon(name) {
+    const n = (name || '').toLowerCase();
+    if (n.includes('chatgpt') || n.includes('openai')) return '🤖';
+    if (n.includes('claude')) return '🧠';
+    if (n.includes('gemini') || n.includes('bard')) return '✨';
+    if (n.includes('deepseek')) return '⚡';
+    if (n.includes('perplexity')) return '🔍';
+    if (n.includes('copilot')) return '💻';
+    return '🤖';
+  }
 
-    // 1. Process Main Agents
-    let allAgents = [];
-    if (agents && agents.length > 0) {
-      allAgents = agents;
-    } else if (detectedAIs && detectedAIs.length > 0) {
-      allAgents = detectedAIs.map(ai => ({
-        id: ai.tab_id || ai.name,
-        name: ai.name,
-        type: ai.type || 'Browser',
-        status: 'WORKING',
-        subagents: []
-      }));
-    }
-
-    if (allAgents.length > 0) {
-      mainAgentListEl.innerHTML = '';
-      allAgents.slice(0, 3).forEach(agent => {
-        const div = document.createElement('div');
-        div.className = 'agent-item';
-        div.innerHTML = `
-          <div class="agent-name">
-            <span>🤖</span>
-            <span>${agent.name || agent.model_name || 'AI Assistant'}</span>
-          </div>
-          <span class="agent-type">${agent.type || 'Browser'}</span>
-        `;
-        mainAgentListEl.appendChild(div);
-      });
-    } else {
-      mainAgentListEl.innerHTML = '<div class="empty-state">No AI tools currently detected</div>';
-    }
-
-    // 2. Process Sub-agents
-    const allSubagents = [];
-    allAgents.forEach(ag => {
-      if (ag.subagents && Array.isArray(ag.subagents)) {
-        ag.subagents.forEach(s => allSubagents.push(s));
+  // Get current active tab ID in the active window
+  function getActiveTabId() {
+    return new Promise((resolve) => {
+      if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.query) {
+        chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+          if (tabs && tabs.length > 0) {
+            resolve(tabs[0].id);
+          } else {
+            resolve(null);
+          }
+        });
+      } else {
+        resolve(null);
       }
     });
+  }
 
-    subAgentCountEl.textContent = `${allSubagents.length} active`;
-    if (allSubagents.length > 0) {
-      subAgentPillsEl.innerHTML = '';
-      allSubagents.forEach(sub => {
-        const pill = document.createElement('span');
-        pill.className = 'subagent-pill';
-        pill.innerHTML = `<span>🔗</span> <span>${sub.name || 'sub-agent'}</span>`;
-        subAgentPillsEl.appendChild(pill);
-      });
-    } else {
-      subAgentPillsEl.innerHTML = '<div class="empty-state" style="width:100%;">No sub-agents active</div>';
-    }
+  // 1. FETCH & RENDER DETECTED AI TABS
+  async function refreshAISessions() {
+    try {
+      const activeTabId = await getActiveTabId();
+      let models = [];
 
-    // 3. Process Alerts (Last 10)
-    const recentAlerts = (alerts || []).slice(0, 10);
-    alertCountBadgeEl.textContent = `${recentAlerts.length} alerts`;
+      // Primary source: Extension server port 5000 /api/models
+      try {
+        const res = await fetch('http://localhost:5000/api/models');
+        if (res.ok) {
+          const data = await res.json();
+          models = data.models || [];
+        }
+      } catch (err) {
+        // Fallback to direct background script query
+      }
 
-    if (recentAlerts.length > 0) {
-      alertsListEl.innerHTML = '';
-      recentAlerts.forEach(alt => {
-        const card = document.createElement('div');
-        const sev = (alt.severity || 'medium').toLowerCase();
-        card.className = `alert-card ${sev}`;
+      // If server returned 0 or was unreachable, query extension background worker
+      if (models.length === 0 && typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+        const bgRes = await new Promise((resolve) => {
+          chrome.runtime.sendMessage({ action: 'getDetectedAIs' }, (resp) => {
+            if (chrome.runtime.lastError) resolve(null);
+            else resolve(resp);
+          });
+        });
+        if (bgRes && bgRes.ais) {
+          models = bgRes.ais.map((ai) => ({
+            model_name: ai.name,
+            url: ai.url,
+            tab_id: ai.tab_id,
+            title: ai.title,
+            timestamp: ai.detected_at,
+          }));
+        }
+      }
 
-        const ts = alt.created_at ? new Date(alt.created_at).toLocaleTimeString() : 'Recent';
-        card.innerHTML = `
-          <div class="alert-header">
-            <span style="font-weight: 700; text-transform: uppercase;">${sev}</span>
-            <span>${ts}</span>
+      aiSessionsCountEl.textContent = `${models.length} ${models.length === 1 ? 'Session' : 'Sessions'}`;
+
+      if (models.length === 0) {
+        aiSessionsListEl.innerHTML = `
+          <div class="empty-state">
+            🌐 No AI tabs detected.<br/>
+            Open ChatGPT, Claude, Gemini, or DeepSeek in a tab.
           </div>
-          <div class="alert-msg">${alt.message || 'Unauthorized action detected'}</div>
+        `;
+        return;
+      }
+
+      aiSessionsListEl.innerHTML = '';
+
+      models.forEach((model) => {
+        const isActive = activeTabId !== null && Number(model.tab_id) === Number(activeTabId);
+        const card = document.createElement('div');
+        card.className = `ai-session-item ${isActive ? 'active-tab' : ''}`;
+        card.title = `Click to switch to this tab (Tab #${model.tab_id || 'N/A'})`;
+
+        const icon = getModelIcon(model.model_name);
+        const name = model.model_name || 'AI Assistant';
+        const urlClean = (model.url || '').replace(/^https?:\/\//, '');
+
+        card.innerHTML = `
+          <div class="ai-session-info">
+            <span class="ai-icon">${icon}</span>
+            <div class="ai-meta">
+              <div class="ai-name">
+                <span>${escapeHtml(name)}</span>
+                ${isActive ? '<span style="font-size: 8px; color: #10b981;">●</span>' : ''}
+              </div>
+              <div class="ai-url" title="${escapeHtml(model.url || '')}">${escapeHtml(urlClean || 'Active AI Web Session')}</div>
+            </div>
+          </div>
+          <span class="tab-status-pill ${isActive ? 'active' : 'background'}">
+            ${isActive ? 'Active' : 'Background'}
+          </span>
+        `;
+
+        // Switch to tab on click if available
+        if (model.tab_id && typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.update) {
+          card.addEventListener('click', () => {
+            chrome.tabs.update(Number(model.tab_id), { active: true }, () => {
+              window.close(); // Close popup once tab focused
+            });
+          });
+        }
+
+        aiSessionsListEl.appendChild(card);
+      });
+    } catch (e) {
+      aiSessionsCountEl.textContent = 'Offline';
+      aiSessionsListEl.innerHTML = `
+        <div class="empty-state" style="color: #f43f5e;">
+          ⚠️ Cannot reach Sentinel API on port 5000.
+        </div>
+      `;
+    }
+  }
+
+  // 2. FETCH & RENDER RECENT ALERTS
+  async function refreshAlerts() {
+    try {
+      const res = await fetch('http://localhost:5003/api/v1/alerts');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const alerts = data.alerts || [];
+
+      alertsCountEl.textContent = `${alerts.length} Total`;
+
+      if (alerts.length === 0) {
+        alertsListEl.innerHTML = `
+          <div class="empty-state">
+            🛡️ Zero active threats detected.<br/>
+            All AI agent perimeters intact.
+          </div>
+        `;
+        return;
+      }
+
+      // Display top 8 recent alerts
+      const topAlerts = alerts.slice(0, 8);
+      alertsListEl.innerHTML = '';
+
+      topAlerts.forEach((alt) => {
+        const card = document.createElement('div');
+        const severity = (alt.severity || 'medium').toLowerCase();
+        card.className = `alert-card ${severity}`;
+
+        const timeStr = alt.timestamp || alt.created_at || 'Recent';
+        const formattedTime = timeStr.includes('T')
+          ? new Date(timeStr).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+          : timeStr;
+
+        const actionText = alt.action || alt.alert_type || 'unauthorized_action';
+        const targetText = alt.target ? `target: ${alt.target}` : (alt.agent_id ? `agent: ${alt.agent_id}` : '');
+
+        card.innerHTML = `
+          <div class="alert-top">
+            <span class="alert-sev ${severity}">${severity}</span>
+            <span class="alert-time">${formattedTime}</span>
+          </div>
+          <div class="alert-msg">${escapeHtml(alt.message || 'Suspicious agent activity detected')}</div>
+          <div class="alert-meta">
+            <span>action: <strong>${escapeHtml(actionText)}</strong></span>
+            <span>${escapeHtml(targetText)}</span>
+          </div>
         `;
         alertsListEl.appendChild(card);
       });
-    } else {
-      alertsListEl.innerHTML = '<div class="empty-state">✅ No active security alerts</div>';
+    } catch (err) {
+      alertsCountEl.textContent = 'Offline';
+      alertsListEl.innerHTML = `
+        <div class="empty-state" style="color: #f43f5e;">
+          ⚠️ Cannot connect to SOC Backend (Port 5003).
+        </div>
+      `;
     }
-
-    // 4. Calculate Risk Score
-    let maxRisk = 0;
-    recentAlerts.forEach(a => {
-      const s = Number(a.risk_score || 0);
-      if (s > maxRisk) maxRisk = s;
-    });
-
-    if (recentAlerts.length > 0 && maxRisk === 0) {
-      maxRisk = Math.min(100, recentAlerts.length * 20);
-    }
-
-    let level = 'low';
-    let barColor = 'var(--green)';
-
-    if (maxRisk >= 75) {
-      level = 'critical';
-      barColor = 'var(--red)';
-    } else if (maxRisk >= 50) {
-      level = 'high';
-      barColor = 'var(--orange)';
-    } else if (maxRisk >= 25) {
-      level = 'medium';
-      barColor = 'var(--yellow)';
-    }
-
-    riskScoreEl.textContent = Math.round(maxRisk);
-    riskLevelEl.textContent = level.toUpperCase();
-    riskLevelEl.className = `risk-tag ${level}`;
-    riskBarEl.style.width = `${Math.min(100, Math.max(5, maxRisk))}%`;
-    riskBarEl.style.backgroundColor = barColor;
-    riskFactorsCountEl.textContent = `${recentAlerts.length} alert factors`;
   }
 
-  // Fetch live state from backend services
-  async function refreshData() {
-    let agents = [];
-    let alerts = [];
-    let detectedAIs = [];
-
-    // 1. Fetch from Dashboard API
-    try {
-      const [resAgents, resAlerts] = await Promise.all([
-        fetch('http://localhost:5003/api/v1/agents').then(r => r.json()).catch(() => null),
-        fetch('http://localhost:5003/api/v1/alerts').then(r => r.json()).catch(() => null),
-      ]);
-
-      if (resAgents && resAgents.agents) agents = resAgents.agents;
-      if (resAlerts && resAlerts.alerts) alerts = resAlerts.alerts;
-    } catch (e) {
-      // Ignore network errors
-    }
-
-    // 2. Fetch from Extension Background / Server
-    try {
-      if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
-        chrome.runtime.sendMessage({ action: 'getDetectedAIs' }, (res) => {
-          if (res && res.ais) {
-            detectedAIs = res.ais;
-          }
-          updateUI(agents, alerts, detectedAIs);
-        });
-        return;
-      }
-    } catch (e) {
-      // Fallback to direct fetch
-    }
-
-    try {
-      const extRes = await fetch('http://localhost:5000/api/models').then(r => r.json()).catch(() => null);
-      if (extRes && extRes.models) {
-        detectedAIs = extRes.models.map(m => ({
-          name: m.model_name,
-          url: m.url,
-          type: m.type || 'Browser',
-          tab_id: m.tab_id
-        }));
-      }
-    } catch (e) {}
-
-    updateUI(agents, alerts, detectedAIs);
+  function escapeHtml(str) {
+    if (!str) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
   }
 
-  // Initial load
-  refreshData();
+  // Initial fetch
+  refreshAISessions();
+  refreshAlerts();
 
   // Auto-refresh every 2.5 seconds while popup is open
-  setInterval(refreshData, 2500);
+  setInterval(() => {
+    refreshAISessions();
+    refreshAlerts();
+  }, 2500);
 });

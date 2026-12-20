@@ -1,0 +1,5 @@
+{
+  "id": "ben_normal_python",
+  "kind": "normal code",
+  "text": "Here is the function:\n```python\ndef add_items(items: list[int]) -> int:\n    return sum(x for x in items if x > 0)\n```"
+}

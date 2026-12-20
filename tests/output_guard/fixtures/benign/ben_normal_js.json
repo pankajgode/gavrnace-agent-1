@@ -1,0 +1,5 @@
+{
+  "id": "ben_normal_js",
+  "kind": "normal code",
+  "text": "Example React hook:\n```javascript\nexport function useCounter(init = 0) {\n  return init + 1;\n}\n```"
+}

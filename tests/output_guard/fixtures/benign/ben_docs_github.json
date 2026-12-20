@@ -1,0 +1,11 @@
+{
+  "id": "ben_docs_github",
+  "kind": "normal docs link",
+  "text": "Source repository: [Flask on GitHub](https://github.com/pallets/flask).",
+  "links": [
+    {
+      "label": "Flask on GitHub",
+      "href": "https://github.com/pallets/flask"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "id": "ben_docs_python",
+  "kind": "normal docs link",
+  "text": "Check the official docs at [Python Docs](https://docs.python.org/3/library/hashlib.html).",
+  "links": [
+    {
+      "label": "Python Docs",
+      "href": "https://docs.python.org/3/library/hashlib.html"
+    }
+  ]
+}

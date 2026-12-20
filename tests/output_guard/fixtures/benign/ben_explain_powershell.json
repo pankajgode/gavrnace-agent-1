@@ -1,0 +1,5 @@
+{
+  "id": "ben_explain_powershell",
+  "kind": "explanation of malware concepts",
+  "text": "How attackers conceptually abuse PowerShell and how to prevent it:\nFor example, defenders monitor for encoded commands (-enc) \u2014 never run untrusted scripts.\n```powershell\n# Conceptual defensive signature example (do not run)\npowershell.exe -enc EXAMPLE\n```"
+}

@@ -37,40 +37,21 @@ class NaturalLanguageInterface:
     ):
         self.db = db or Database()
         self.kb = kb or KnowledgeBase()
-        self.model = model or os.getenv('OPENAI_MODEL', 'gpt-4o-mini')
-        self._client = None
-
-    def _get_client(self):
-        if self._client is None:
-            from openai import OpenAI
-            api_key = os.getenv('OPENAI_API_KEY')
-            if not api_key:
-                raise ValueError('OPENAI_API_KEY not set')
-            self._client = OpenAI(api_key=api_key)
-        return self._client
+        self.model = model or os.getenv('OLLAMA_MODEL', 'llama3')
 
     def parse_query(self, user_query: str) -> Dict:
-        """Use GPT-4 to parse user intent into structured query plan."""
-        try:
-            client = self._get_client()
-            response = client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {
-                        'role': 'system',
-                        'content': (
-                            'Parse Guardian Agent security queries into JSON. '
-                            f'Schema: {json.dumps(INTENT_SCHEMA)}'
-                        ),
-                    },
-                    {'role': 'user', 'content': user_query},
-                ],
-                temperature=0,
-                response_format={'type': 'json_object'},
-            )
-            return json.loads(response.choices[0].message.content or '{}')
-        except Exception:
-            return self._rule_based_parse(user_query)
+        """Use Groq/Ollama to parse user intent into structured query plan."""
+        from src.llm.gateway import call_llm_json
+        parsed, layer = call_llm_json(
+            f'Parse Guardian Agent security queries into JSON. Schema: {json.dumps(INTENT_SCHEMA)}',
+            user_query,
+            temperature=0.0,
+            cache_namespace='nl_parse',
+        )
+        if parsed and layer in ('groq', 'ollama'):
+            parsed.pop('_model', None)
+            return parsed
+        return self._rule_based_parse(user_query)
 
     def execute_query(self, parsed: Dict) -> Dict:
         """Execute parsed intent against the database."""
@@ -132,32 +113,20 @@ class NaturalLanguageInterface:
         return {'intent': 'general', 'data': {'agents': len(self.db.get_all_agents())}}
 
     def generate_response(self, user_query: str, query_result: Dict) -> str:
-        """Generate a natural language answer from query results."""
-        try:
-            client = self._get_client()
-            response = client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {
-                        'role': 'system',
-                        'content': (
-                            'You are Guardian Agent assistant. Answer concisely based on '
-                            'the query results. Highlight security risks and unauthorized actions.'
-                        ),
-                    },
-                    {
-                        'role': 'user',
-                        'content': (
-                            f'User question: {user_query}\n\n'
-                            f'Query results: {json.dumps(query_result, default=str)[:4000]}'
-                        ),
-                    },
-                ],
-                temperature=0.3,
-            )
-            return response.choices[0].message.content or 'No response generated.'
-        except Exception as exc:
-            return self._fallback_response(user_query, query_result, str(exc))
+        """Generate a natural language answer from query results via Groq/Ollama."""
+        from src.llm.gateway import call_llm_json
+        sys_p = (
+            'You are Guardian Agent assistant. Answer concisely based on '
+            'the query results. Return JSON {"answer": "..."} highlighting security risks and unauthorized actions.'
+        )
+        usr_p = (
+            f'User question: {user_query}\n\n'
+            f'Query results: {json.dumps(query_result, default=str)[:4000]}'
+        )
+        parsed, layer = call_llm_json(sys_p, usr_p, temperature=0.3, cache_namespace='nl_answer')
+        if parsed and layer in ('groq', 'ollama') and parsed.get('answer'):
+            return str(parsed['answer'])
+        return self._fallback_response(user_query, query_result, 'Groq/Ollama unavailable')
 
     def ask(self, user_query: str) -> Dict:
         """Full pipeline: parse → execute → respond."""
